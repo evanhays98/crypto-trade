@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { cn } from '@/shared/utils/cn';
-import { useCryptoStore } from '@/features/crypto/store/cryptoStoreHooks';
-import { useCryptoActions } from '@/features/crypto/hooks/useCryptoActions';
+import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
+import { useCoinListQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { Coin } from '@/features/crypto/types/crypto';
 import { Loader } from '@/shared/components/Loader';
 
@@ -10,18 +10,11 @@ interface Props {
 }
 
 export const CoinSelector: React.FC<Props> = ({ className }) => {
-  const { coinList, selectedCoin, isLoadingCoins } = useCryptoStore();
-  const { loadCoins, selectCoin } = useCryptoActions();
+  const { selectedCoin } = useCryptoStore();
+  const { setSelectedCoin } = useCryptoStoreFn();
+  const { data: coinList = [], isLoading } = useCoinListQuery();
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-
-  const hasCoinList = coinList.length > 0;
-
-  useEffect(() => {
-    if (!hasCoinList) {
-      loadCoins();
-    }
-  }, [hasCoinList, loadCoins]);
 
   const filteredCoins = useMemo(() => {
     const term = searchTerm.toLowerCase();
@@ -33,7 +26,7 @@ export const CoinSelector: React.FC<Props> = ({ className }) => {
   }, [coinList, searchTerm]);
 
   const handleSelect = (coin: Coin) => {
-    selectCoin(coin);
+    setSelectedCoin(coin);
     setIsOpen(false);
     setSearchTerm('');
   };
@@ -80,7 +73,7 @@ export const CoinSelector: React.FC<Props> = ({ className }) => {
           </div>
 
           <div className="max-h-64 overflow-y-auto">
-            {isLoadingCoins ? (
+            {isLoading ? (
               <div className="flex items-center justify-center py-6">
                 <Loader />
               </div>

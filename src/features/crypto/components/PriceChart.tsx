@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import { cn } from '@/shared/utils/cn';
-import { useCryptoStore } from '@/features/crypto/store/cryptoStoreHooks';
-import { useCryptoActions } from '@/features/crypto/hooks/useCryptoActions';
-import { ChartType, OHLCPoint, PricePoint, TimeRange } from '@/features/crypto/types/crypto';
+import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
+import { usePriceHistoryQuery, useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
+import { CandleInterval, ChartType, OHLCPoint, PricePoint, TimeRange } from '@/features/crypto/types/crypto';
 import { Loader } from '@/shared/components/Loader';
+import { BiLineChart, BiCandles } from 'react-icons/bi';
 
 interface Props {
   className?: string;
@@ -17,9 +18,15 @@ const TIME_RANGES: { label: string; value: TimeRange }[] = [
   { label: '1Y', value: '1y' },
 ];
 
-const CHART_TYPES: { label: string; value: ChartType; icon: string }[] = [
-  { label: 'Line', value: 'line', icon: '📈' },
-  { label: 'Candle', value: 'candlestick', icon: '🕯️' },
+const CANDLE_INTERVALS: { label: string; value: CandleInterval }[] = [
+  { label: '30m', value: '30m' },
+  { label: '4h', value: '4h' },
+  { label: '4d', value: '4d' },
+];
+
+const CHART_TYPES: { label: string; value: ChartType; icon: React.ReactNode }[] = [
+  { label: 'Line', value: 'line', icon: <BiLineChart size={18} /> },
+  { label: 'Candle', value: 'candlestick', icon: <BiCandles size={18} /> },
 ];
 
 const formatPrice = (price: number): string => {
@@ -189,8 +196,24 @@ const drawCandlestickChart = (
 };
 
 export const PriceChart: React.FC<Props> = ({ className }) => {
-  const { selectedCoin, priceHistory, ohlcData, timeRange, chartType, isLoadingPrices } = useCryptoStore();
-  const { changeTimeRange, changeChartType } = useCryptoActions();
+  const { selectedCoin, timeRange, chartType, candleInterval } = useCryptoStore();
+  const { setTimeRange, setChartType, setCandleInterval } = useCryptoStoreFn();
+  
+  const coinId = selectedCoin?.id ?? null;
+  
+  // Only fetch price history when in line mode
+  const { data: priceHistory = [], isLoading: isLoadingPrices } = usePriceHistoryQuery(
+    chartType === 'line' ? coinId : null,
+    timeRange
+  );
+  
+  // Only fetch OHLC when in candlestick mode
+  const { data: ohlcData = [], isLoading: isLoadingOHLC } = useOHLCQuery(
+    chartType === 'candlestick' ? coinId : null,
+    candleInterval
+  );
+  
+  const isLoading = chartType === 'candlestick' ? isLoadingOHLC : isLoadingPrices;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const { minPrice, maxPrice, priceChange, priceChangePercent, currentPrice } = useMemo(() => {
@@ -281,7 +304,7 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
               <button
                 key={type.value}
                 type="button"
-                onClick={() => changeChartType(type.value)}
+                onClick={() => setChartType(type.value)}
                 className={cn(
                   'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                   chartType === type.value
@@ -294,28 +317,48 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
               </button>
             ))}
           </div>
-          <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
-            {TIME_RANGES.map((range) => (
-              <button
-                key={range.value}
-                type="button"
-                onClick={() => changeTimeRange(range.value)}
-                className={cn(
-                  'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                  timeRange === range.value
-                    ? 'bg-blue-500 text-white'
-                    : 'text-white/50 hover:text-white/80',
-                )}
-              >
-                {range.label}
-              </button>
-            ))}
-          </div>
+          {chartType === 'candlestick' ? (
+            <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
+              {CANDLE_INTERVALS.map((interval) => (
+                <button
+                  key={interval.value}
+                  type="button"
+                  onClick={() => setCandleInterval(interval.value)}
+                  className={cn(
+                    'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
+                    candleInterval === interval.value
+                      ? 'bg-blue-500 text-white'
+                      : 'text-white/50 hover:text-white/80',
+                  )}
+                >
+                  {interval.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
+              {TIME_RANGES.map((range) => (
+                <button
+                  key={range.value}
+                  type="button"
+                  onClick={() => setTimeRange(range.value)}
+                  className={cn(
+                    'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
+                    timeRange === range.value
+                      ? 'bg-blue-500 text-white'
+                      : 'text-white/50 hover:text-white/80',
+                  )}
+                >
+                  {range.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="relative flex-1 min-h-0">
-        {isLoadingPrices ? (
+        {isLoading ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <Loader />
           </div>

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Coin, OHLCPoint, PricePoint, TIME_RANGE_DAYS, TimeRange } from '@/features/crypto/types/crypto';
+import { CandleInterval, CANDLE_INTERVAL_CONFIG, Coin, OHLCPoint, PricePoint, TIME_RANGE_DAYS, TimeRange } from '@/features/crypto/types/crypto';
 
 const BASE_URL = 'https://api.coingecko.com/api/v3';
 
@@ -43,9 +43,9 @@ export const fetchPriceHistory = async (
 
 export const fetchOHLCData = async (
   coinId: string,
-  timeRange: TimeRange,
+  candleInterval: CandleInterval,
 ): Promise<OHLCPoint[]> => {
-  const days = TIME_RANGE_DAYS[timeRange];
+  const { days } = CANDLE_INTERVAL_CONFIG[candleInterval];
 
   const response = await axios.get(`${BASE_URL}/coins/${coinId}/ohlc`, {
     params: {
