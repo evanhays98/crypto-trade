@@ -3,6 +3,8 @@ import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { usePriceHistoryQuery, useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { CandleInterval, ChartType, OHLCPoint, PricePoint, TimeRange } from '@/features/crypto/types/crypto';
+import { useStrategyStore } from '@/features/strategy/store/strategyStoreHooks';
+import { calculateChartIndicators } from '@/features/strategy/services/backtestService';
 import { Loader } from '@/shared/components/Loader';
 import { BiLineChart, BiCandles } from 'react-icons/bi';
 
@@ -52,6 +54,8 @@ const drawLineChart = (
   maxPrice: number,
   isPositive: boolean,
   timeRange: TimeRange,
+  buySignals: number[] = [],
+  sellSignals: number[] = [],
 ) => {
   const padding = { top: 30, right: 30, bottom: 40, left: 80 };
   const chartWidth = width - padding.left - padding.right;
@@ -117,6 +121,36 @@ const drawLineChart = (
     const index = Math.min(i * labelStep, priceHistory.length - 1);
     const x = getX(index);
     ctx.fillText(formatDate(priceHistory[index].timestamp, timeRange), x, height - 12);
+  });
+
+  // Draw buy signals (green triangles pointing up)
+  buySignals.forEach((index) => {
+    if (index >= 0 && index < priceHistory.length) {
+      const x = getX(index);
+      const y = getY(priceHistory[index].price) + 15;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 6, y + 10);
+      ctx.lineTo(x + 6, y + 10);
+      ctx.closePath();
+      ctx.fillStyle = '#22c55e';
+      ctx.fill();
+    }
+  });
+
+  // Draw sell signals (red triangles pointing down)
+  sellSignals.forEach((index) => {
+    if (index >= 0 && index < priceHistory.length) {
+      const x = getX(index);
+      const y = getY(priceHistory[index].price) - 15;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 6, y - 10);
+      ctx.lineTo(x + 6, y - 10);
+      ctx.closePath();
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+    }
   });
 };
 
@@ -216,6 +250,18 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   const isLoading = chartType === 'candlestick' ? isLoadingOHLC : isLoadingPrices;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Get strategy for chart signals
+  const { strategy, isPanelOpen } = useStrategyStore();
+
+  // Calculate chart signals
+  const chartSignals = useMemo(() => {
+    if (!isPanelOpen || chartType !== 'line' || priceHistory.length < 50) {
+      return { buySignals: [], sellSignals: [] };
+    }
+    const result = calculateChartIndicators(priceHistory, undefined, strategy);
+    return { buySignals: result.buySignals, sellSignals: result.sellSignals };
+  }, [priceHistory, strategy, isPanelOpen, chartType]);
+
   const { minPrice, maxPrice, priceChange, priceChangePercent, currentPrice } = useMemo(() => {
     if (chartType === 'candlestick' && ohlcData.length > 0) {
       const allPrices = ohlcData.flatMap((c) => [c.high, c.low]);
@@ -267,9 +313,20 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     if (chartType === 'candlestick') {
       drawCandlestickChart(ctx, ohlcData, width, height, minPrice, maxPrice, timeRange);
     } else {
-      drawLineChart(ctx, priceHistory, width, height, minPrice, maxPrice, isPositive, timeRange);
+      drawLineChart(
+        ctx,
+        priceHistory,
+        width,
+        height,
+        minPrice,
+        maxPrice,
+        isPositive,
+        timeRange,
+        chartSignals.buySignals,
+        chartSignals.sellSignals
+      );
     }
-  }, [priceHistory, ohlcData, minPrice, maxPrice, isPositive, timeRange, chartType, hasData]);
+  }, [priceHistory, ohlcData, minPrice, maxPrice, isPositive, timeRange, chartType, hasData, chartSignals]);
 
   if (!selectedCoin) {
     return (
