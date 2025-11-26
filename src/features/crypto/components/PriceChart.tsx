@@ -257,8 +257,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   }
 
   return (
-    <div className={cn('bg-slate-800/50 rounded-xl border border-white/10 p-5 flex flex-col', className)}>
-      <div className="flex items-start justify-between mb-4">
+    <div className={cn('bg-slate-800/50 rounded-xl border border-white/10 p-5 flex flex-col overflow-hidden', className)}>
+      <div className="flex-shrink-0 flex items-start justify-between mb-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
             {selectedCoin.image && (
