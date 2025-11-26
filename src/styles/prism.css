@@ -1,0 +1,13 @@
+/* Minimal Prism-like styles for code blocks */
+pre[class*="language-"] {
+  background: #0f172a; /* slate-900 */
+  color: #e2e8f0;      /* slate-200 */
+}
+code[class*="language-"] {
+  color: #f472b6; /* pink-400 */
+}
+.token.comment { color: #94a3b8; }
+.token.string { color: #f472b6; }
+.token.keyword { color: #60a5fa; }
+.token.function { color: #34d399; }
+.token.number { color: #fbbf24; }

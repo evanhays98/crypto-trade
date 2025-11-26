@@ -1,0 +1,80 @@
+@import url('https://fonts.googleapis.com/css2?family=Kurale&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Tsukimi+Rounded&family=Urbanist:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+@import "tailwindcss";
+
+@theme {
+    --color-white: hsl(3, 100%, 100%);
+    --color-black: hsl(3, 100%, 2%);
+    --color-background: hsl(var(--main-h), var(--main-s), 99.5%);
+
+    --color-main-10: hsl(var(--main-h), var(--main-s), 99%);
+    --color-main-20: hsl(var(--main-h), var(--main-s), 98%);
+    --color-main-30: hsl(var(--main-h), var(--main-s), 97%);
+    --color-main-40: hsl(var(--main-h), var(--main-s), 96%);
+    --color-main-50: hsl(var(--main-h), var(--main-s), 95%);
+    --color-main-100: hsl(var(--main-h), var(--main-s), 90%);
+    --color-main-200: hsl(var(--main-h), var(--main-s), 80%);
+    --color-main-300: hsl(var(--main-h), var(--main-s), 70%);
+    --color-main-400: hsl(var(--main-h), var(--main-s), 60%);
+    --color-main-500: hsl(var(--main-h), var(--main-s), 50%);
+    --color-main-600: hsl(var(--main-h), var(--main-s), 40%);
+    --color-main-700: hsl(var(--main-h), var(--main-s), 30%);
+    --color-main-800: hsl(var(--main-h), var(--main-s), 20%);
+    --color-main-900: hsl(var(--main-h), var(--main-s), 10%);
+    --color-main-950: hsl(var(--main-h), var(--main-s), 5%);
+
+    --color-danger-50: hsl(var(--danger-h), var(--danger-s), 95%);
+    --color-danger-100: hsl(var(--danger-h), var(--danger-s), 90%);
+    --color-danger-200: hsl(var(--danger-h), var(--danger-s), 80%);
+    --color-danger-300: hsl(var(--danger-h), var(--danger-s), 70%);
+    --color-danger-400: hsl(var(--danger-h), var(--danger-s), 60%);
+    --color-danger-500: hsl(var(--danger-h), var(--danger-s), 50%);
+    --color-danger-600: hsl(var(--danger-h), var(--danger-s), 40%);
+    --color-danger-700: hsl(var(--danger-h), var(--danger-s), 30%);
+    --color-danger-800: hsl(var(--danger-h), var(--danger-s), 20%);
+    --color-danger-900: hsl(var(--danger-h), var(--danger-s), 10%);
+    --color-danger-950: hsl(var(--danger-h), var(--danger-s), 5%);
+
+    --color-success-50: hsl(var(--success-h), var(--success-s), 95%);
+    --color-success-100: hsl(var(--success-h), var(--success-s), 90%);
+    --color-success-200: hsl(var(--success-h), var(--success-s), 80%);
+    --color-success-300: hsl(var(--success-h), var(--success-s), 70%);
+    --color-success-400: hsl(var(--success-h), var(--success-s), 60%);
+    --color-success-500: hsl(var(--success-h), var(--success-s), 50%);
+    --color-success-600: hsl(var(--success-h), var(--success-s), 40%);
+    --color-success-700: hsl(var(--success-h), var(--success-s), 30%);
+    --color-success-800: hsl(var(--success-h), var(--success-s), 20%);
+    --color-success-900: hsl(var(--success-h), var(--success-s), 10%);
+    --color-success-950: hsl(var(--success-h), var(--success-s), 5%);
+
+    --color-warning-50: hsl(var(--warning-h), var(--warning-s), 95%);
+    --color-warning-100: hsl(var(--warning-h), var(--warning-s), 90%);
+    --color-warning-200: hsl(var(--warning-h), var(--warning-s), 80%);
+    --color-warning-300: hsl(var(--warning-h), var(--warning-s), 70%);
+    --color-warning-400: hsl(var(--warning-h), var(--warning-s), 60%);
+    --color-warning-500: hsl(var(--warning-h), var(--warning-s), 50%);
+    --color-warning-600: hsl(var(--warning-h), var(--warning-s), 40%);
+    --color-warning-700: hsl(var(--warning-h), var(--warning-s), 30%);
+    --color-warning-800: hsl(var(--warning-h), var(--warning-s), 20%);
+    --color-warning-900: hsl(var(--warning-h), var(--warning-s), 10%);
+    --color-warning-950: hsl(var(--warning-h), var(--warning-s), 5%);
+
+    --radius: .6em;
+    --radius-xs: .4em;
+    --radius-sm: .5em;
+    --radius-md: .6em;
+    --radius-lg: .8em;
+    --radius-xl: 1em;
+    --radius-2xl: 1.2em;
+    --radius-3xl: 1.4em;
+
+    --shadow: 0px 0px 3px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-sm: 0px 0px 3px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-md: 0px 0px 5px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-lg: 0px 0px 8px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-xl: 0px 0px 12px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-2xl: 0px 0px 18px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+    --shadow-3xl: 0px 0px 24px hsl(var(--main-h), var(--main-s), 10%, 0.08);
+
+    --font-sans: 'Montserrat', sans-serif;
+    --font-serif: 'Montserrat', sans-serif;
+}

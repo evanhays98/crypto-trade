@@ -1,0 +1,26 @@
+Pure Functions Only
+Same input -> same output
+No side effects
+Immutability
+Never mutate an object or array directly
+Always create a new modified copy
+No loops
+Use .map, .filter, lodash, etc.
+Prefer pure functions and expressions
+Avoid mutation 
+No push, splice, sort
+Composition over complexity
+Compose small simple functions
+Clear and generic typing
+Use generic and explicit types
+Avoid deep nesting
+Prefer early return over nested if statements
+Function names 
+Always use verb + complement
+Describe what the function does
+Variable names = meaning + type
+Avoid cryptic abbreviations (ul, tmp, v, etc.)
+Be specific clear and short
+Useful prefixes / suffixes
+For booleans: is, has, can, should
+For functions: get, set, update, fetch

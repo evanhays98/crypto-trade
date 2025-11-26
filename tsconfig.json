@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    // Use modern JavaScript features
+    "module": "esnext",
+    // Match Vite's ES Modules
+    "moduleResolution": "node",
+    // Node.js-style resolution
+    "jsx": "react-jsx",
+    // Use the new React JSX runtime
+    "lib": [
+      "esnext",
+      "dom"
+    ],
+    "noEmit": true,
+    // Include modern JavaScript and DOM APIs
+    "strict": true,
+    // Enable strict type-checking
+    "baseUrl": ".",
+    // Base URL for module resolution
+    "paths": {
+      "@/*": [
+        "src/*"
+      ]
+      // Alias `@` to `src`
+    },
+    "esModuleInterop": true,
+    // Allow default imports for CommonJS modules
+    "allowSyntheticDefaultImports": true,
+    // Simplifies default imports
+    "resolveJsonModule": true,
+    // Allow JSON imports
+    "skipLibCheck": true
+    // Speed up builds by skipping type checks for libraries
+  },
+  "types": [
+    "vite/client"
+  ],
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}
