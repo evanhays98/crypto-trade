@@ -2,7 +2,8 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { usePriceHistoryQuery, useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
-import { CandleInterval, ChartType, OHLCPoint, PricePoint, TimeRange } from '@/features/crypto/types/crypto';
+import { ChartType, OHLCPoint, PricePoint, ChartInterval, OHLCInterval, TimeRange } from '@/features/crypto/types/crypto';
+import { CHART_INTERVAL_CONFIG, OHLC_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { useStrategyStore } from '@/features/strategy/store/strategyStoreHooks';
 import { calculateChartIndicators } from '@/features/strategy/services/backtestService';
 import { Loader } from '@/shared/components/Loader';
@@ -12,19 +13,14 @@ interface Props {
   className?: string;
 }
 
-const TIME_RANGES: { label: string; value: TimeRange }[] = [
-  { label: '1D', value: '1d' },
-  { label: '7D', value: '7d' },
-  { label: '30D', value: '30d' },
-  { label: '90D', value: '90d' },
-  { label: '1Y', value: '1y' },
-];
+// Build interval arrays from config
+const TIME_RANGES: { label: string; value: ChartInterval }[] = 
+  (Object.entries(CHART_INTERVAL_CONFIG) as [ChartInterval, { days: string; label: string }][])
+    .map(([value, config]) => ({ label: config.label, value }));
 
-const CANDLE_INTERVALS: { label: string; value: CandleInterval }[] = [
-  { label: '30m', value: '30m' },
-  { label: '4h', value: '4h' },
-  { label: '4d', value: '4d' },
-];
+const CANDLE_INTERVALS: { label: string; value: OHLCInterval }[] = 
+  (Object.entries(OHLC_INTERVAL_CONFIG) as [OHLCInterval, { days: number; label: string }][])
+    .map(([value, config]) => ({ label: config.label, value }));
 
 const CHART_TYPES: { label: string; value: ChartType; icon: React.ReactNode }[] = [
   { label: 'Line', value: 'line', icon: <BiLineChart size={18} /> },
@@ -39,7 +35,7 @@ const formatPrice = (price: number): string => {
 
 const formatDate = (timestamp: number, range: TimeRange): string => {
   const date = new Date(timestamp);
-  if (range === '1d') {
+  if (range === '1h' || range === '24h') {
     return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   }
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

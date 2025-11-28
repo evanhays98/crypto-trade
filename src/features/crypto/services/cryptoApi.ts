@@ -1,11 +1,11 @@
 import axios from 'axios';
-import { CandleInterval, CANDLE_INTERVAL_CONFIG, Coin, OHLCPoint, PricePoint, TIME_RANGE_DAYS, TimeRange } from '@/features/crypto/types/crypto';
-
-const BASE_URL = 'https://api.coingecko.com/api/v3';
+import { COINGECKO_CONFIG, OHLC_INTERVAL_CONFIG, CHART_INTERVAL_CONFIG, OHLCInterval, ChartInterval } from '@/features/crypto/config/coingeckoConfig';
+import { Coin, OHLCPoint, PricePoint } from '@/features/crypto/types/crypto';
 
 export const fetchCoinList = async (): Promise<Coin[]> => {
-  const response = await axios.get(`${BASE_URL}/coins/markets`, {
+  const response = await axios.get(`${COINGECKO_CONFIG.baseUrl}/coins/markets`, {
     params: {
+      ...COINGECKO_CONFIG.getAuthParams(),
       vs_currency: 'usd',
       order: 'market_cap_desc',
       per_page: 100,
@@ -24,12 +24,13 @@ export const fetchCoinList = async (): Promise<Coin[]> => {
 
 export const fetchPriceHistory = async (
   coinId: string,
-  timeRange: TimeRange,
+  chartInterval: ChartInterval,
 ): Promise<PricePoint[]> => {
-  const days = TIME_RANGE_DAYS[timeRange];
+  const { days } = CHART_INTERVAL_CONFIG[chartInterval];
 
-  const response = await axios.get(`${BASE_URL}/coins/${coinId}/market_chart`, {
+  const response = await axios.get(`${COINGECKO_CONFIG.baseUrl}/coins/${coinId}/market_chart`, {
     params: {
+      ...COINGECKO_CONFIG.getAuthParams(),
       vs_currency: 'usd',
       days,
     },
@@ -43,12 +44,13 @@ export const fetchPriceHistory = async (
 
 export const fetchOHLCData = async (
   coinId: string,
-  candleInterval: CandleInterval,
+  ohlcInterval: OHLCInterval,
 ): Promise<OHLCPoint[]> => {
-  const { days } = CANDLE_INTERVAL_CONFIG[candleInterval];
+  const { days } = OHLC_INTERVAL_CONFIG[ohlcInterval];
 
-  const response = await axios.get(`${BASE_URL}/coins/${coinId}/ohlc`, {
+  const response = await axios.get(`${COINGECKO_CONFIG.baseUrl}/coins/${coinId}/ohlc`, {
     params: {
+      ...COINGECKO_CONFIG.getAuthParams(),
       vs_currency: 'usd',
       days,
     },
