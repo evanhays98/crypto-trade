@@ -41,6 +41,7 @@ const formatIndicatorLabel = (indicator: StrategyIndicatorConfig): string => {
     supertrend: 'Supertrend',
     rsi: 'RSI',
     macd: 'MACD',
+    adx: 'ADX',
   };
   
   const fieldLabels: Record<string, string> = {
@@ -50,6 +51,8 @@ const formatIndicatorLabel = (indicator: StrategyIndicatorConfig): string => {
     signal: ' Signal',
     histogram: ' Histogram',
     direction: ' Direction',
+    plusDI: ' +DI',
+    minusDI: ' -DI',
   };
   
   const label = typeLabels[indicator.type] || indicator.type;

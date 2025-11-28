@@ -385,6 +385,22 @@ const drawCandlestickChart = (
         ctx.moveTo(padding.left, zeroY);
         ctx.lineTo(width - padding.right, zeroY);
         ctx.stroke();
+      } else if (type === 'adx') {
+        // ADX ranges from 0 to 100
+        panelMin = 0;
+        panelMax = 100;
+        
+        // Draw reference lines at 20 (weak) and 40 (strong trend)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.setLineDash([4, 4]);
+        [20, 40].forEach((level) => {
+          const y = panelTop + panelPadding.top + panelChartHeight - ((level - panelMin) / (panelMax - panelMin)) * panelChartHeight;
+          ctx.beginPath();
+          ctx.moveTo(padding.left, y);
+          ctx.lineTo(width - padding.right, y);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
       }
       
       const getPanelY = (value: number) =>
@@ -435,6 +451,43 @@ const drawCandlestickChart = (
           if (value && value.signal !== undefined && value.signal !== null) {
             const x = getX(i);
             const y = getPanelY(value.signal);
+            
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+      }
+      
+      // Draw +DI and -DI lines (ADX)
+      if (type === 'adx') {
+        // Draw +DI (green/bullish)
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        started = false;
+        
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const value = values[i];
+          if (value && value.plusDI !== undefined && value.plusDI !== null) {
+            const x = getX(i);
+            const y = getPanelY(value.plusDI);
+            
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+        
+        // Draw -DI (red/bearish)
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        started = false;
+        
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const value = values[i];
+          if (value && value.minusDI !== undefined && value.minusDI !== null) {
+            const x = getX(i);
+            const y = getPanelY(value.minusDI);
             
             if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
           }

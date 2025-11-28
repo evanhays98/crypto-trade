@@ -2,7 +2,7 @@ import { OHLCPoint } from '@/features/crypto/types/crypto';
 
 // ============= Indicator Types =============
 
-export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'supertrend' | 'rsi' | 'macd';
+export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'supertrend' | 'rsi' | 'macd' | 'adx';
 
 export interface IndicatorConfig {
   id: string;
@@ -21,6 +21,8 @@ export interface IndicatorValue {
   histogram?: number | null;
   direction?: 'up' | 'down';
   directionValue?: number | null;  // 1 = up/bullish, -1 = down/bearish (for Supertrend)
+  plusDI?: number | null;   // +DI for ADX
+  minusDI?: number | null;  // -DI for ADX
 }
 
 export interface IndicatorResult {
@@ -72,6 +74,13 @@ export const INDICATOR_DEFAULTS: Record<IndicatorType, { params: Record<string, 
     color: '#3b82f6',
     label: 'MACD',
     description: 'Moving Average Convergence Divergence',
+    isOverlay: false,
+  },
+  adx: {
+    params: { period: 14 },
+    color: '#f97316',
+    label: 'ADX',
+    description: 'Average Directional Index (trend strength)',
     isOverlay: false,
   },
 };
@@ -141,6 +150,92 @@ const calculateTR = (candles: OHLCPoint[]): number[] => {
 const calculateATR = (candles: OHLCPoint[], period: number): (number | null)[] => {
   const tr = calculateTR(candles);
   return calculateEMA(tr, period);
+};
+
+// Directional Movement (+DM, -DM)
+const calculateDirectionalMovement = (candles: OHLCPoint[]): { plusDM: number[]; minusDM: number[] } => {
+  const plusDM: number[] = [0];
+  const minusDM: number[] = [0];
+  
+  for (let i = 1; i < candles.length; i++) {
+    const upMove = candles[i].high - candles[i - 1].high;
+    const downMove = candles[i - 1].low - candles[i].low;
+    
+    plusDM.push(upMove > downMove && upMove > 0 ? upMove : 0);
+    minusDM.push(downMove > upMove && downMove > 0 ? downMove : 0);
+  }
+  
+  return { plusDM, minusDM };
+};
+
+// ADX (Average Directional Index)
+const calculateADX = (
+  candles: OHLCPoint[],
+  period: number
+): { adx: (number | null)[]; plusDI: (number | null)[]; minusDI: (number | null)[] } => {
+  const tr = calculateTR(candles);
+  const { plusDM, minusDM } = calculateDirectionalMovement(candles);
+  
+  // Smooth TR, +DM, -DM with Wilder's smoothing (similar to EMA but different formula)
+  const smoothTR: number[] = [];
+  const smoothPlusDM: number[] = [];
+  const smoothMinusDM: number[] = [];
+  
+  for (let i = 0; i < candles.length; i++) {
+    if (i < period) {
+      // Accumulate first 'period' values
+      smoothTR.push(tr.slice(0, i + 1).reduce((a, b) => a + b, 0));
+      smoothPlusDM.push(plusDM.slice(0, i + 1).reduce((a, b) => a + b, 0));
+      smoothMinusDM.push(minusDM.slice(0, i + 1).reduce((a, b) => a + b, 0));
+    } else {
+      // Wilder's smoothing: prev - (prev/period) + current
+      smoothTR.push(smoothTR[i - 1] - smoothTR[i - 1] / period + tr[i]);
+      smoothPlusDM.push(smoothPlusDM[i - 1] - smoothPlusDM[i - 1] / period + plusDM[i]);
+      smoothMinusDM.push(smoothMinusDM[i - 1] - smoothMinusDM[i - 1] / period + minusDM[i]);
+    }
+  }
+  
+  // Calculate +DI and -DI
+  const plusDI: (number | null)[] = [];
+  const minusDI: (number | null)[] = [];
+  const dx: number[] = [];
+  
+  for (let i = 0; i < candles.length; i++) {
+    if (i < period - 1 || smoothTR[i] === 0) {
+      plusDI.push(null);
+      minusDI.push(null);
+      dx.push(0);
+    } else {
+      const pdi = (smoothPlusDM[i] / smoothTR[i]) * 100;
+      const mdi = (smoothMinusDM[i] / smoothTR[i]) * 100;
+      plusDI.push(pdi);
+      minusDI.push(mdi);
+      
+      const diSum = pdi + mdi;
+      dx.push(diSum === 0 ? 0 : (Math.abs(pdi - mdi) / diSum) * 100);
+    }
+  }
+  
+  // Calculate ADX (smoothed DX)
+  const adx: (number | null)[] = [];
+  let adxSum = 0;
+  
+  for (let i = 0; i < candles.length; i++) {
+    if (i < 2 * period - 2) {
+      adx.push(null);
+      if (i >= period - 1) {
+        adxSum += dx[i];
+      }
+    } else if (i === 2 * period - 2) {
+      adxSum += dx[i];
+      adx.push(adxSum / period);
+    } else {
+      const prevADX = adx[i - 1]!;
+      adx.push((prevADX * (period - 1) + dx[i]) / period);
+    }
+  }
+  
+  return { adx, plusDI, minusDI };
 };
 
 // RSI
@@ -304,6 +399,20 @@ export const calculateIndicator = (
         value: macdLine[i],
         signal: signalLine[i],
         histogram: histogram[i],
+      }));
+      isOverlay = false;
+      break;
+    }
+    
+    case 'adx': {
+      const period = config.params.period || 14;
+      const { adx, plusDI, minusDI } = calculateADX(candles, period);
+      
+      values = candles.map((c, i) => ({
+        timestamp: c.timestamp,
+        value: adx[i],
+        plusDI: plusDI[i],
+        minusDI: minusDI[i],
       }));
       isOverlay = false;
       break;

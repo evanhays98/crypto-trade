@@ -42,6 +42,7 @@ const INDICATOR_LIST: { type: IndicatorType; label: string }[] = [
   { type: 'supertrend', label: 'Supertrend' },
   { type: 'rsi', label: 'RSI' },
   { type: 'macd', label: 'MACD' },
+  { type: 'adx', label: 'ADX' },
 ];
 
 // Available fields per indicator type
@@ -62,6 +63,11 @@ const INDICATOR_FIELDS: Record<IndicatorType, { value: string; label: string }[]
     { value: 'value', label: 'MACD Line' },
     { value: 'signal', label: 'Signal Line' },
     { value: 'histogram', label: 'Histogram' },
+  ],
+  adx: [
+    { value: 'value', label: 'ADX (strength)' },
+    { value: 'plusDI', label: '+DI (bullish)' },
+    { value: 'minusDI', label: '-DI (bearish)' },
   ],
 };
 
