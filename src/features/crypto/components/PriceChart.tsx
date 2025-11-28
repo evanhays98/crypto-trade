@@ -2,8 +2,11 @@ import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react'
 import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
+import { useIndicatorStore } from '@/features/crypto/store/indicatorStoreHooks';
 import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
+import { calculateIndicator, IndicatorResult, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
+import { IndicatorSelector } from './IndicatorSelector';
 import { Loader } from '@/shared/components/Loader';
 import { BiHistory, BiZoomIn, BiZoomOut, BiReset } from 'react-icons/bi';
 
@@ -59,10 +62,19 @@ const drawCandlestickChart = (
   interval: BinanceInterval,
   viewState: ChartViewState,
   crosshair: { x: number; y: number } | null,
+  indicatorResults: IndicatorResult[],
 ) => {
+  // Check if we have non-overlay indicators (RSI, MACD)
+  const overlayIndicators = indicatorResults.filter((r) => r.isOverlay && r.config.visible);
+  const panelIndicators = indicatorResults.filter((r) => !r.isOverlay && r.config.visible);
+  
+  // Calculate panel heights
+  const panelHeight = panelIndicators.length > 0 ? 80 : 0;
+  const mainChartHeight = height - panelHeight;
+  
   const padding = { top: 20, right: 70, bottom: 30, left: 10 };
   const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
+  const chartHeight = mainChartHeight - padding.top - padding.bottom;
   
   // Get visible data slice
   const { visibleStartIndex, visibleEndIndex, candleWidth } = viewState;
@@ -72,6 +84,17 @@ const drawCandlestickChart = (
   
   // Calculate price range for visible data with padding
   const visiblePrices = visibleData.flatMap((c) => [c.high, c.low]);
+  
+  // Include overlay indicator values in price range calculation
+  overlayIndicators.forEach((indicator) => {
+    const visibleValues = indicator.values.slice(visibleStartIndex, visibleEndIndex + 1);
+    visibleValues.forEach((v) => {
+      if (v.value !== null) visiblePrices.push(v.value);
+      if (v.upper !== undefined && v.upper !== null) visiblePrices.push(v.upper);
+      if (v.lower !== undefined && v.lower !== null) visiblePrices.push(v.lower);
+    });
+  });
+  
   const minPrice = Math.min(...visiblePrices);
   const maxPrice = Math.max(...visiblePrices);
   const priceRange = maxPrice - minPrice || 1;
@@ -107,6 +130,101 @@ const drawCandlestickChart = (
     ctx.font = '10px system-ui';
     ctx.textAlign = 'left';
     ctx.fillText(formatPrice(price), width - padding.right + 8, y + 3);
+  });
+
+  // Draw overlay indicators BEFORE candlesticks (so candles are on top)
+  overlayIndicators.forEach((indicator) => {
+    const values = indicator.values;
+    const color = indicator.config.color;
+    
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([]);
+    
+    // Draw main line
+    ctx.beginPath();
+    let started = false;
+    
+    for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+      const value = values[i];
+      if (value && value.value !== null) {
+        const x = getX(i);
+        const y = getY(value.value);
+        
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+    }
+    ctx.stroke();
+    
+    // Draw upper/lower bands (Bollinger)
+    if (values[0]?.upper !== undefined) {
+      // Upper band
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      started = false;
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.upper !== undefined && value.upper !== null) {
+          const x = getX(i);
+          const y = getY(value.upper);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      
+      // Lower band
+      ctx.beginPath();
+      started = false;
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.lower !== undefined && value.lower !== null) {
+          const x = getX(i);
+          const y = getY(value.lower);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    
+    // Supertrend coloring
+    if (values[0]?.direction !== undefined) {
+      ctx.lineWidth = 2;
+      let currentDirection = values[visibleStartIndex]?.direction;
+      ctx.beginPath();
+      started = false;
+      
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.value !== null) {
+          const x = getX(i);
+          const y = getY(value.value);
+          
+          if (value.direction !== currentDirection) {
+            ctx.stroke();
+            ctx.strokeStyle = value.direction === 'up' ? '#22c55e' : '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            currentDirection = value.direction;
+          } else {
+            if (!started) {
+              ctx.strokeStyle = currentDirection === 'up' ? '#22c55e' : '#ef4444';
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+        }
+      }
+      ctx.stroke();
+    }
   });
 
   // Draw candlesticks
@@ -147,13 +265,134 @@ const drawCandlestickChart = (
     if (actualIndex < ohlcData.length) {
       const x = getX(actualIndex);
       if (x >= padding.left && x <= width - padding.right) {
-        ctx.fillText(formatDate(ohlcData[actualIndex].timestamp, interval), x, height - 8);
+        ctx.fillText(formatDate(ohlcData[actualIndex].timestamp, interval), x, mainChartHeight - 8);
       }
     }
   });
 
+  // Draw panel indicators (RSI, MACD)
+  if (panelIndicators.length > 0) {
+    const panelTop = mainChartHeight;
+    const panelPadding = { top: 15, bottom: 5 };
+    const panelChartHeight = panelHeight - panelPadding.top - panelPadding.bottom;
+    
+    // Panel separator line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, panelTop);
+    ctx.lineTo(width, panelTop);
+    ctx.stroke();
+    
+    panelIndicators.forEach((indicator) => {
+      const values = indicator.values;
+      const color = indicator.config.color;
+      const type = indicator.config.type;
+      
+      // Determine min/max for this indicator
+      let panelMin = 0;
+      let panelMax = 100;
+      
+      if (type === 'rsi') {
+        panelMin = 0;
+        panelMax = 100;
+        
+        // Draw overbought/oversold lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.setLineDash([4, 4]);
+        [30, 70].forEach((level) => {
+          const y = panelTop + panelPadding.top + panelChartHeight - ((level - panelMin) / (panelMax - panelMin)) * panelChartHeight;
+          ctx.beginPath();
+          ctx.moveTo(padding.left, y);
+          ctx.lineTo(width - padding.right, y);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      } else if (type === 'macd') {
+        const visibleValues = values.slice(visibleStartIndex, visibleEndIndex + 1);
+        const allValues = visibleValues.flatMap((v) => [v.value, v.signal, v.histogram].filter((x) => x !== null)) as number[];
+        if (allValues.length > 0) {
+          panelMin = Math.min(...allValues);
+          panelMax = Math.max(...allValues);
+          const range = panelMax - panelMin || 1;
+          panelMin -= range * 0.1;
+          panelMax += range * 0.1;
+        }
+        
+        // Draw zero line
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        const zeroY = panelTop + panelPadding.top + panelChartHeight - ((0 - panelMin) / (panelMax - panelMin)) * panelChartHeight;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, zeroY);
+        ctx.lineTo(width - padding.right, zeroY);
+        ctx.stroke();
+      }
+      
+      const getPanelY = (value: number) =>
+        panelTop + panelPadding.top + panelChartHeight - ((value - panelMin) / (panelMax - panelMin)) * panelChartHeight;
+      
+      // Draw MACD histogram
+      if (type === 'macd') {
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const value = values[i];
+          if (value && value.histogram !== undefined && value.histogram !== null) {
+            const x = getX(i);
+            const y = getPanelY(value.histogram);
+            const zeroY = getPanelY(0);
+            const barHeight = Math.abs(y - zeroY);
+            
+            ctx.fillStyle = value.histogram >= 0 ? 'rgba(34, 197, 94, 0.5)' : 'rgba(239, 68, 68, 0.5)';
+            ctx.fillRect(x - candleWidth / 2, Math.min(y, zeroY), candleWidth, barHeight);
+          }
+        }
+      }
+      
+      // Draw main line
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let started = false;
+      
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.value !== null) {
+          const x = getX(i);
+          const y = getPanelY(value.value);
+          
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      
+      // Draw signal line (MACD)
+      if (type === 'macd') {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        started = false;
+        
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const value = values[i];
+          if (value && value.signal !== undefined && value.signal !== null) {
+            const x = getX(i);
+            const y = getPanelY(value.signal);
+            
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+      }
+      
+      // Panel label
+      ctx.fillStyle = color;
+      ctx.font = '10px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(INDICATOR_DEFAULTS[type].label, padding.left, panelTop + 10);
+    });
+  }
+
   // Draw crosshair if hovering
-  if (crosshair && crosshair.x >= padding.left && crosshair.x <= width - padding.right) {
+  if (crosshair && crosshair.x >= padding.left && crosshair.x <= width - padding.right && crosshair.y <= mainChartHeight) {
     // Find closest candle
     const candleIndex = Math.round((crosshair.x - padding.left) / totalCandleWidth) + visibleStartIndex;
     const clampedIndex = Math.max(visibleStartIndex, Math.min(visibleEndIndex, candleIndex));
@@ -223,6 +462,7 @@ const drawCandlestickChart = (
 export const PriceChart: React.FC<Props> = ({ className }) => {
   const { selectedCoin, candleInterval } = useCryptoStore();
   const { setCandleInterval } = useCryptoStoreFn();
+  const { indicators } = useIndicatorStore();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   
   // Use coin symbol for Binance API
@@ -246,6 +486,12 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   // Dragging state
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState<{ x: number; startIndex: number } | null>(null);
+
+  // Calculate indicator values
+  const indicatorResults = useMemo(() => {
+    if (ohlcData.length === 0) return [];
+    return indicators.map((config) => calculateIndicator(ohlcData, config));
+  }, [ohlcData, indicators]);
 
   // Initialize view to show latest candles when data changes
   useEffect(() => {
@@ -494,8 +740,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
 
-    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair);
-  }, [ohlcData, candleInterval, hasData, viewState, crosshair]);
+    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair, indicatorResults);
+  }, [ohlcData, candleInterval, hasData, viewState, crosshair, indicatorResults]);
 
   if (!selectedCoin) {
     return (
@@ -524,22 +770,27 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
           </div>
         </div>
 
-        <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
-          {CANDLE_INTERVALS.map((interval) => (
-            <button
-              key={interval.value}
-              type="button"
-              onClick={() => setCandleInterval(interval.value)}
-              className={cn(
-                'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                candleInterval === interval.value
-                  ? 'bg-blue-500 text-white'
-                  : 'text-white/50 hover:text-white/80',
-              )}
-            >
-              {interval.label}
-            </button>
-          ))}
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
+            {CANDLE_INTERVALS.map((interval) => (
+              <button
+                key={interval.value}
+                type="button"
+                onClick={() => setCandleInterval(interval.value)}
+                className={cn(
+                  'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
+                  candleInterval === interval.value
+                    ? 'bg-blue-500 text-white'
+                    : 'text-white/50 hover:text-white/80',
+                )}
+              >
+                {interval.label}
+              </button>
+            ))}
+          </div>
+          
+          {/* Indicator Selector */}
+          <IndicatorSelector className="w-48" />
         </div>
       </div>
 

@@ -5,5 +5,6 @@ export const storesName = {
   LlmLogs: 'LlmLogs',
   Crypto: 'Crypto',
   Strategy: 'Strategy',
+  IndicatorStore: 'IndicatorStore',
 };
 
