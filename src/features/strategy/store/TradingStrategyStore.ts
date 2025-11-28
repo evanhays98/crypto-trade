@@ -2,7 +2,6 @@ import { ObservableStore } from '@/shared/globalStore/store/ObservableStore';
 import { 
   Strategy, 
   StrategyCondition, 
-  ExitCondition,
   BacktestResult,
   StrategyDirection,
   ConditionOperator,
@@ -13,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 // ============= Default Conditions =============
 
-const createDefaultEntryCondition = (): StrategyCondition => ({
+const createDefaultCondition = (): StrategyCondition => ({
   id: uuidv4(),
   source: {
     type: 'indicator',
@@ -32,11 +31,6 @@ const createDefaultEntryCondition = (): StrategyCondition => ({
   enabled: true,
 });
 
-const createDefaultExitConditions = (direction: StrategyDirection): ExitCondition[] => [
-  { type: 'take_profit', value: direction === 'long' ? 5 : 5 },
-  { type: 'stop_loss', value: direction === 'long' ? 2 : 2 },
-];
-
 // ============= Trading Strategy Store =============
 
 export class TradingStrategyStore extends ObservableStore {
@@ -54,7 +48,10 @@ export class TradingStrategyStore extends ObservableStore {
       name,
       direction,
       entryConditions: [],
-      exitConditions: createDefaultExitConditions(direction),
+      exitConditions: [],
+      takeProfitPercent: 5,
+      stopLossPercent: 2,
+      trailingStopPercent: null,
       enabled: true,
     };
     this.strategies = [...this.strategies, newStrategy];
@@ -99,7 +96,7 @@ export class TradingStrategyStore extends ObservableStore {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: [...s.entryConditions, createDefaultEntryCondition()],
+        entryConditions: [...s.entryConditions, createDefaultCondition()],
       };
     });
   }
@@ -284,37 +281,204 @@ export class TradingStrategyStore extends ObservableStore {
     });
   }
 
-  // ============= Exit Conditions =============
+  // ============= Exit Conditions (Signal-based) =============
 
-  updateExitCondition(strategyId: string, exitType: ExitCondition['type'], value?: number): void {
-    this.strategies = this.strategies.map(s => {
-      if (s.id !== strategyId) return s;
-      
-      const existingExit = s.exitConditions.find(e => e.type === exitType);
-      if (existingExit) {
-        return {
-          ...s,
-          exitConditions: s.exitConditions.map(e => 
-            e.type === exitType ? { ...e, value } : e
-          ),
-        };
-      } else {
-        return {
-          ...s,
-          exitConditions: [...s.exitConditions, { type: exitType, value }],
-        };
-      }
-    });
-  }
-
-  removeExitCondition(strategyId: string, exitType: ExitCondition['type']): void {
+  addExitCondition(strategyId: string): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        exitConditions: s.exitConditions.filter(e => e.type !== exitType),
+        exitConditions: [...s.exitConditions, createDefaultCondition()],
       };
     });
+  }
+
+  removeExitCondition(strategyId: string, conditionId: string): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.filter(c => c.id !== conditionId),
+      };
+    });
+  }
+
+  updateExitConditionSource(
+    strategyId: string, 
+    conditionId: string, 
+    sourceType: StrategyCondition['source']['type'],
+    indicator?: StrategyIndicatorConfig,
+    indicatorField?: StrategyCondition['source']['indicatorField']
+  ): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId 
+            ? { ...c, source: { type: sourceType, indicator, indicatorField } } 
+            : c
+        ),
+      };
+    });
+  }
+
+  updateExitSourceIndicatorType(strategyId: string, conditionId: string, indicatorType: IndicatorType): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId) return c;
+          const defaults = INDICATOR_DEFAULTS[indicatorType];
+          return {
+            ...c,
+            source: {
+              ...c.source,
+              indicator: {
+                type: indicatorType,
+                params: { ...defaults.params },
+                field: 'value',
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
+  updateExitSourceIndicatorParams(strategyId: string, conditionId: string, params: Record<string, number>): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId || !c.source.indicator) return c;
+          return {
+            ...c,
+            source: {
+              ...c.source,
+              indicator: {
+                ...c.source.indicator,
+                params: { ...c.source.indicator.params, ...params },
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
+  updateExitConditionOperator(strategyId: string, conditionId: string, operator: ConditionOperator): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId ? { ...c, operator } : c
+        ),
+      };
+    });
+  }
+
+  updateExitConditionTarget(
+    strategyId: string, 
+    conditionId: string, 
+    targetType: 'value' | 'indicator' | 'price',
+    value?: number,
+    indicator?: StrategyIndicatorConfig,
+    priceField?: 'close' | 'open' | 'high' | 'low'
+  ): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId 
+            ? { ...c, target: { type: targetType, value, indicator, priceField } } 
+            : c
+        ),
+      };
+    });
+  }
+
+  updateExitTargetIndicatorType(strategyId: string, conditionId: string, indicatorType: IndicatorType): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId) return c;
+          const defaults = INDICATOR_DEFAULTS[indicatorType];
+          return {
+            ...c,
+            target: {
+              ...c.target,
+              type: 'indicator' as const,
+              indicator: {
+                type: indicatorType,
+                params: { ...defaults.params },
+                field: 'value',
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
+  updateExitTargetIndicatorParams(strategyId: string, conditionId: string, params: Record<string, number>): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId || !c.target.indicator) return c;
+          return {
+            ...c,
+            target: {
+              ...c.target,
+              indicator: {
+                ...c.target.indicator,
+                params: { ...c.target.indicator.params, ...params },
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
+  toggleExitCondition(strategyId: string, conditionId: string): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId ? { ...c, enabled: !c.enabled } : c
+        ),
+      };
+    });
+  }
+
+  // ============= Percentage-based Exit (TP/SL) =============
+
+  updateTakeProfitPercent(strategyId: string, value: number | null): void {
+    this.strategies = this.strategies.map(s => 
+      s.id === strategyId ? { ...s, takeProfitPercent: value } : s
+    );
+  }
+
+  updateStopLossPercent(strategyId: string, value: number | null): void {
+    this.strategies = this.strategies.map(s => 
+      s.id === strategyId ? { ...s, stopLossPercent: value } : s
+    );
+  }
+
+  updateTrailingStopPercent(strategyId: string, value: number | null): void {
+    this.strategies = this.strategies.map(s => 
+      s.id === strategyId ? { ...s, trailingStopPercent: value } : s
+    );
   }
 
   // ============= Backtest Results =============

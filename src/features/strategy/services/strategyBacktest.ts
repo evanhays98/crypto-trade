@@ -26,10 +26,22 @@ const calculateStrategyIndicators = (
 ): Map<string, IndicatorValue[]> => {
   const indicatorMap = new Map<string, IndicatorValue[]>();
   
-  // Collect all unique indicator configs from conditions
+  // Collect all unique indicator configs from entry conditions
   const indicatorConfigs = new Map<string, StrategyIndicatorConfig>();
   
   strategy.entryConditions.forEach(condition => {
+    if (condition.source.type === 'indicator' && condition.source.indicator) {
+      const key = getIndicatorKey(condition.source.indicator);
+      indicatorConfigs.set(key, condition.source.indicator);
+    }
+    if (condition.target.type === 'indicator' && condition.target.indicator) {
+      const key = getIndicatorKey(condition.target.indicator);
+      indicatorConfigs.set(key, condition.target.indicator);
+    }
+  });
+  
+  // Collect from exit conditions (signal-based)
+  strategy.exitConditions.forEach(condition => {
     if (condition.source.type === 'indicator' && condition.source.indicator) {
       const key = getIndicatorKey(condition.source.indicator);
       indicatorConfigs.set(key, condition.source.indicator);
@@ -184,39 +196,41 @@ interface ExitCheckResult {
   reason: Trade['exitReason'];
   exitPrice: number;
   isIndeterminate: boolean;
+  exitConditionId?: string;
 }
 
 const checkExitConditions = (
   trade: Trade,
   strategy: Strategy,
   ohlcData: OHLCPoint[],
+  indicatorResults: Map<string, IndicatorValue[]>,
   currentIndex: number
 ): ExitCheckResult => {
   const currentOhlc = ohlcData[currentIndex];
   const entryPrice = trade.entryPrice;
   
-  // Get TP and SL values
-  const tpCondition = strategy.exitConditions.find(e => e.type === 'take_profit');
-  const slCondition = strategy.exitConditions.find(e => e.type === 'stop_loss');
-  const tsCondition = strategy.exitConditions.find(e => e.type === 'trailing_stop');
+  // Get percentage-based exit values from strategy
+  const tpPercent = strategy.takeProfitPercent;
+  const slPercent = strategy.stopLossPercent;
+  const tsPercent = strategy.trailingStopPercent;
   
   // Calculate TP and SL price levels
   let tpPrice: number | null = null;
   let slPrice: number | null = null;
   
-  if (tpCondition?.value) {
+  if (tpPercent !== null && tpPercent > 0) {
     if (strategy.direction === 'long') {
-      tpPrice = entryPrice * (1 + tpCondition.value / 100);
+      tpPrice = entryPrice * (1 + tpPercent / 100);
     } else {
-      tpPrice = entryPrice * (1 - tpCondition.value / 100);
+      tpPrice = entryPrice * (1 - tpPercent / 100);
     }
   }
   
-  if (slCondition?.value) {
+  if (slPercent !== null && slPercent > 0) {
     if (strategy.direction === 'long') {
-      slPrice = entryPrice * (1 - slCondition.value / 100);
+      slPrice = entryPrice * (1 - slPercent / 100);
     } else {
-      slPrice = entryPrice * (1 + slCondition.value / 100);
+      slPrice = entryPrice * (1 + slPercent / 100);
     }
   }
   
@@ -237,7 +251,7 @@ const checkExitConditions = (
     return {
       shouldExit: true,
       reason: 'indeterminate',
-      exitPrice: currentOhlc.close, // We don't know the actual exit price
+      exitPrice: currentOhlc.close,
       isIndeterminate: true,
     };
   }
@@ -263,12 +277,12 @@ const checkExitConditions = (
   }
   
   // Check trailing stop
-  if (tsCondition?.value) {
+  if (tsPercent !== null && tsPercent > 0) {
     const pricesSinceEntry = ohlcData.slice(trade.entryIndex, currentIndex + 1);
     
     if (strategy.direction === 'long') {
       const maxHigh = Math.max(...pricesSinceEntry.map(p => p.high));
-      const trailingStopPrice = maxHigh * (1 - tsCondition.value / 100);
+      const trailingStopPrice = maxHigh * (1 - tsPercent / 100);
       if (currentOhlc.low <= trailingStopPrice) {
         return {
           shouldExit: true,
@@ -279,7 +293,7 @@ const checkExitConditions = (
       }
     } else {
       const minLow = Math.min(...pricesSinceEntry.map(p => p.low));
-      const trailingStopPrice = minLow * (1 + tsCondition.value / 100);
+      const trailingStopPrice = minLow * (1 + tsPercent / 100);
       if (currentOhlc.high >= trailingStopPrice) {
         return {
           shouldExit: true,
@@ -288,6 +302,20 @@ const checkExitConditions = (
           isIndeterminate: false,
         };
       }
+    }
+  }
+  
+  // Check signal-based exit conditions (OR logic - any one triggers exit)
+  const enabledExitConditions = strategy.exitConditions.filter(c => c.enabled);
+  for (const condition of enabledExitConditions) {
+    if (evaluateCondition(condition, ohlcData, indicatorResults, currentIndex)) {
+      return {
+        shouldExit: true,
+        reason: 'signal',
+        exitPrice: currentOhlc.close,
+        isIndeterminate: false,
+        exitConditionId: condition.id,
+      };
     }
   }
   
@@ -333,7 +361,7 @@ export const runBacktest = (
     
     // Check for exit first if we have an open trade
     if (openTrade) {
-      const exitCheck = checkExitConditions(openTrade, strategy, ohlcData, index);
+      const exitCheck = checkExitConditions(openTrade, strategy, ohlcData, indicatorMap, index);
       
       if (exitCheck.shouldExit) {
         // Close the trade
@@ -352,6 +380,7 @@ export const runBacktest = (
           exitTimestamp: ohlc.timestamp,
           exitPrice: exitCheck.exitPrice,
           exitReason: exitCheck.reason,
+          exitConditionId: exitCheck.exitConditionId,
           pnlPercent: exitCheck.isIndeterminate ? undefined : pnlPercent,
           pnlAbsolute: exitCheck.isIndeterminate ? undefined : exitCheck.exitPrice - openTrade.entryPrice,
           status: tradeStatus,

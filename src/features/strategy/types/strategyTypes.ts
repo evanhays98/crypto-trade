@@ -46,18 +46,22 @@ export interface StrategyCondition {
 
 export type StrategyDirection = 'long' | 'short';
 
-export interface ExitCondition {
-  type: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'indicator_signal';
-  value?: number;           // Percentage for TP/SL/trailing
-  conditionId?: string;     // For indicator-based exit
+// Simple percentage-based exit (TP/SL)
+export interface PercentageExitCondition {
+  type: 'take_profit' | 'stop_loss' | 'trailing_stop';
+  value: number;           // Percentage for TP/SL/trailing
+  enabled: boolean;
 }
 
 export interface Strategy {
   id: string;
   name: string;
   direction: StrategyDirection;
-  entryConditions: StrategyCondition[];  // All conditions must be true (AND)
-  exitConditions: ExitCondition[];
+  entryConditions: StrategyCondition[];      // All conditions must be true (AND)
+  exitConditions: StrategyCondition[];       // Signal-based exit conditions (OR - any triggers exit)
+  takeProfitPercent: number | null;          // Optional TP percentage
+  stopLossPercent: number | null;            // Optional SL percentage
+  trailingStopPercent: number | null;        // Optional trailing stop percentage
   enabled: boolean;
 }
 
@@ -76,6 +80,7 @@ export interface Trade {
   exitTimestamp?: number;
   exitPrice?: number;
   exitReason?: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'signal' | 'end_of_data' | 'indeterminate';
+  exitConditionId?: string;  // ID of the signal condition that triggered exit
   pnlPercent?: number;
   pnlAbsolute?: number;
   status: TradeStatus;
