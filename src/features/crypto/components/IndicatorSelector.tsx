@@ -20,6 +20,7 @@ const INDICATOR_LIST: { type: IndicatorType; label: string; description: string 
   { type: 'supertrend', label: 'Supertrend', description: 'Supertrend Indicator' },
   { type: 'rsi', label: 'RSI', description: 'Relative Strength Index' },
   { type: 'macd', label: 'MACD', description: 'MACD Oscillator' },
+  { type: 'adx', label: 'ADX', description: 'Average Directional Index' },
 ];
 
 // Individual indicator item with settings
