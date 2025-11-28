@@ -1,6 +1,7 @@
-import { useQuery } from 'react-query';
-import { fetchCoinList, fetchOHLCData, fetchPriceHistory } from '@/features/crypto/services/cryptoApi';
+import { useQuery, useQueryClient } from 'react-query';
+import { fetchCoinList, fetchOHLCData, fetchPriceHistory, fetchOlderOHLCData } from '@/features/crypto/services/cryptoApi';
 import { CandleInterval, TimeRange } from '@/features/crypto/types/crypto';
+import { useCallback } from 'react';
 
 export const useCoinListQuery = () => {
   return useQuery({
@@ -23,13 +24,33 @@ export const usePriceHistoryQuery = (coinId: string | null, timeRange: TimeRange
   });
 };
 
-export const useOHLCQuery = (coinId: string | null, candleInterval: CandleInterval) => {
-  return useQuery({
-    queryKey: ['ohlc', coinId, candleInterval],
-    queryFn: () => fetchOHLCData(coinId!, candleInterval),
-    enabled: !!coinId,
-    staleTime: 60 * 1000, // 1 minute
-    cacheTime: 10 * 60 * 1000, // 10 minutes
+// Now uses coin symbol for Binance API with IndexedDB caching
+export const useOHLCQuery = (coinSymbol: string | null, candleInterval: CandleInterval) => {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ['ohlc', coinSymbol, candleInterval],
+    queryFn: () => fetchOHLCData(coinSymbol!, candleInterval),
+    enabled: !!coinSymbol,
+    staleTime: 30 * 1000, // 30 seconds
+    cacheTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,
   });
+
+  // Function to load more historical data
+  const loadMoreHistory = useCallback(async (candlesToFetch: number = 500) => {
+    if (!coinSymbol) return;
+    
+    const newData = await fetchOlderOHLCData(coinSymbol, candleInterval, candlesToFetch);
+    
+    // Update the query cache with the new merged data
+    queryClient.setQueryData(['ohlc', coinSymbol, candleInterval], newData);
+    
+    return newData;
+  }, [coinSymbol, candleInterval, queryClient]);
+
+  return {
+    ...query,
+    loadMoreHistory,
+  };
 };

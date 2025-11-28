@@ -4,8 +4,8 @@ import { CandleInterval, ChartType, Coin, TimeRange } from '@/features/crypto/ty
 export class CryptoStore extends ObservableStore {
   selectedCoin: Coin | null = null;
   timeRange: TimeRange = '7d';
-  chartType: ChartType = 'line';
-  candleInterval: CandleInterval = '4h';
+  chartType: ChartType = 'candlestick';
+  candleInterval: CandleInterval = '15m';
 
   setSelectedCoin(coin: Coin | null) {
     this.selectedCoin = coin;

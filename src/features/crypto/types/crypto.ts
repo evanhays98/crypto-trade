@@ -2,7 +2,8 @@ import {
   OHLC_INTERVAL_CONFIG, 
   CHART_INTERVAL_CONFIG, 
   OHLCInterval, 
-  ChartInterval 
+  ChartInterval,
+  BinanceInterval,
 } from '@/features/crypto/config/coingeckoConfig';
 
 export interface Coin {
@@ -26,13 +27,13 @@ export interface OHLCPoint {
 }
 
 // Re-export types from config for convenience
-export type { OHLCInterval, ChartInterval };
+export type { OHLCInterval, ChartInterval, BinanceInterval };
 
 export type ChartType = 'line' | 'candlestick';
 
 // Legacy type alias for backwards compatibility
 export type TimeRange = ChartInterval;
-export type CandleInterval = OHLCInterval;
+export type CandleInterval = BinanceInterval;
 
 // Time range days mapping for line charts (Pro API)
 export const TIME_RANGE_DAYS: Record<ChartInterval, number | 'max'> = {

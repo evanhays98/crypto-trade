@@ -1,31 +1,20 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
-import { usePriceHistoryQuery, useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
-import { ChartType, OHLCPoint, PricePoint, ChartInterval, OHLCInterval, TimeRange } from '@/features/crypto/types/crypto';
-import { CHART_INTERVAL_CONFIG, OHLC_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
-import { useStrategyStore } from '@/features/strategy/store/strategyStoreHooks';
-import { calculateChartIndicators } from '@/features/strategy/services/backtestService';
+import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
+import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
+import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { Loader } from '@/shared/components/Loader';
-import { BiLineChart, BiCandles } from 'react-icons/bi';
+import { BiHistory } from 'react-icons/bi';
 
 interface Props {
   className?: string;
 }
 
 // Build interval arrays from config
-const TIME_RANGES: { label: string; value: ChartInterval }[] = 
-  (Object.entries(CHART_INTERVAL_CONFIG) as [ChartInterval, { days: string; label: string }][])
+const CANDLE_INTERVALS: { label: string; value: BinanceInterval }[] = 
+  (Object.entries(BINANCE_INTERVAL_CONFIG) as [BinanceInterval, { label: string; limit: number }][])
     .map(([value, config]) => ({ label: config.label, value }));
-
-const CANDLE_INTERVALS: { label: string; value: OHLCInterval }[] = 
-  (Object.entries(OHLC_INTERVAL_CONFIG) as [OHLCInterval, { days: number; label: string }][])
-    .map(([value, config]) => ({ label: config.label, value }));
-
-const CHART_TYPES: { label: string; value: ChartType; icon: React.ReactNode }[] = [
-  { label: 'Line', value: 'line', icon: <BiLineChart size={18} /> },
-  { label: 'Candle', value: 'candlestick', icon: <BiCandles size={18} /> },
-];
 
 const formatPrice = (price: number): string => {
   if (price >= 1000) return `$${price.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -33,121 +22,13 @@ const formatPrice = (price: number): string => {
   return `$${price.toFixed(6)}`;
 };
 
-const formatDate = (timestamp: number, range: TimeRange): string => {
+const formatDate = (timestamp: number, interval: BinanceInterval): string => {
   const date = new Date(timestamp);
-  if (range === '1h' || range === '24h') {
+  // Show time for intraday intervals
+  if (['1m', '5m', '15m', '30m', '1h', '4h'].includes(interval)) {
     return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   }
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
-
-const drawLineChart = (
-  ctx: CanvasRenderingContext2D,
-  priceHistory: PricePoint[],
-  width: number,
-  height: number,
-  minPrice: number,
-  maxPrice: number,
-  isPositive: boolean,
-  timeRange: TimeRange,
-  buySignals: number[] = [],
-  sellSignals: number[] = [],
-) => {
-  const padding = { top: 30, right: 30, bottom: 40, left: 80 };
-  const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
-  const priceRange = maxPrice - minPrice || 1;
-  const xStep = chartWidth / (priceHistory.length - 1);
-
-  const getX = (index: number) => padding.left + index * xStep;
-  const getY = (price: number) =>
-    padding.top + chartHeight - ((price - minPrice) / priceRange) * chartHeight;
-
-  // Draw grid lines
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-  ctx.lineWidth = 1;
-  const gridLines = 6;
-  Array.from({ length: gridLines }).forEach((_, i) => {
-    const y = padding.top + (chartHeight / (gridLines - 1)) * i;
-    ctx.beginPath();
-    ctx.moveTo(padding.left, y);
-    ctx.lineTo(width - padding.right, y);
-    ctx.stroke();
-
-    const price = maxPrice - (priceRange / (gridLines - 1)) * i;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.font = '11px system-ui';
-    ctx.textAlign = 'right';
-    ctx.fillText(formatPrice(price), padding.left - 12, y + 4);
-  });
-
-  // Draw gradient fill
-  const gradient = ctx.createLinearGradient(0, padding.top, 0, height - padding.bottom);
-  gradient.addColorStop(0, isPositive ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)');
-  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-  ctx.beginPath();
-  ctx.moveTo(getX(0), getY(priceHistory[0].price));
-  priceHistory.forEach((point, i) => {
-    ctx.lineTo(getX(i), getY(point.price));
-  });
-  ctx.lineTo(getX(priceHistory.length - 1), height - padding.bottom);
-  ctx.lineTo(getX(0), height - padding.bottom);
-  ctx.closePath();
-  ctx.fillStyle = gradient;
-  ctx.fill();
-
-  // Draw line
-  ctx.beginPath();
-  ctx.moveTo(getX(0), getY(priceHistory[0].price));
-  priceHistory.forEach((point, i) => {
-    ctx.lineTo(getX(i), getY(point.price));
-  });
-  ctx.strokeStyle = isPositive ? '#22c55e' : '#ef4444';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Draw time labels
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-  ctx.font = '11px system-ui';
-  ctx.textAlign = 'center';
-  const labelCount = 8;
-  const labelStep = Math.floor(priceHistory.length / (labelCount - 1));
-  Array.from({ length: labelCount }).forEach((_, i) => {
-    const index = Math.min(i * labelStep, priceHistory.length - 1);
-    const x = getX(index);
-    ctx.fillText(formatDate(priceHistory[index].timestamp, timeRange), x, height - 12);
-  });
-
-  // Draw buy signals (green triangles pointing up)
-  buySignals.forEach((index) => {
-    if (index >= 0 && index < priceHistory.length) {
-      const x = getX(index);
-      const y = getY(priceHistory[index].price) + 15;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 6, y + 10);
-      ctx.lineTo(x + 6, y + 10);
-      ctx.closePath();
-      ctx.fillStyle = '#22c55e';
-      ctx.fill();
-    }
-  });
-
-  // Draw sell signals (red triangles pointing down)
-  sellSignals.forEach((index) => {
-    if (index >= 0 && index < priceHistory.length) {
-      const x = getX(index);
-      const y = getY(priceHistory[index].price) - 15;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 6, y - 10);
-      ctx.lineTo(x + 6, y - 10);
-      ctx.closePath();
-      ctx.fillStyle = '#ef4444';
-      ctx.fill();
-    }
-  });
 };
 
 const drawCandlestickChart = (
@@ -157,7 +38,7 @@ const drawCandlestickChart = (
   height: number,
   minPrice: number,
   maxPrice: number,
-  timeRange: TimeRange,
+  interval: BinanceInterval,
 ) => {
   const padding = { top: 30, right: 30, bottom: 40, left: 80 };
   const chartWidth = width - padding.left - padding.right;
@@ -221,72 +102,49 @@ const drawCandlestickChart = (
   Array.from({ length: labelCount }).forEach((_, i) => {
     const index = Math.min(i * labelStep, ohlcData.length - 1);
     const x = getX(index);
-    ctx.fillText(formatDate(ohlcData[index].timestamp, timeRange), x, height - 12);
+    ctx.fillText(formatDate(ohlcData[index].timestamp, interval), x, height - 12);
   });
 };
 
 export const PriceChart: React.FC<Props> = ({ className }) => {
-  const { selectedCoin, timeRange, chartType, candleInterval } = useCryptoStore();
-  const { setTimeRange, setChartType, setCandleInterval } = useCryptoStoreFn();
+  const { selectedCoin, candleInterval } = useCryptoStore();
+  const { setCandleInterval } = useCryptoStoreFn();
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   
-  const coinId = selectedCoin?.id ?? null;
+  // Use coin symbol for Binance API
+  const coinSymbol = selectedCoin?.symbol ?? null;
   
-  // Only fetch price history when in line mode
-  const { data: priceHistory = [], isLoading: isLoadingPrices } = usePriceHistoryQuery(
-    chartType === 'line' ? coinId : null,
-    timeRange
-  );
+  const { data: ohlcData = [], isLoading, loadMoreHistory } = useOHLCQuery(coinSymbol, candleInterval);
   
-  // Only fetch OHLC when in candlestick mode
-  const { data: ohlcData = [], isLoading: isLoadingOHLC } = useOHLCQuery(
-    chartType === 'candlestick' ? coinId : null,
-    candleInterval
-  );
-  
-  const isLoading = chartType === 'candlestick' ? isLoadingOHLC : isLoadingPrices;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Get strategy for chart signals
-  const { strategy, isPanelOpen } = useStrategyStore();
-
-  // Calculate chart signals
-  const chartSignals = useMemo(() => {
-    if (!isPanelOpen || chartType !== 'line' || priceHistory.length < 50) {
-      return { buySignals: [], sellSignals: [] };
+  // Handle loading more historical data
+  const handleLoadMore = async () => {
+    setIsLoadingMore(true);
+    try {
+      await loadMoreHistory(500);
+    } finally {
+      setIsLoadingMore(false);
     }
-    const result = calculateChartIndicators(priceHistory, undefined, strategy);
-    return { buySignals: result.buySignals, sellSignals: result.sellSignals };
-  }, [priceHistory, strategy, isPanelOpen, chartType]);
+  };
 
   const { minPrice, maxPrice, priceChange, priceChangePercent, currentPrice } = useMemo(() => {
-    if (chartType === 'candlestick' && ohlcData.length > 0) {
-      const allPrices = ohlcData.flatMap((c) => [c.high, c.low]);
-      const min = Math.min(...allPrices);
-      const max = Math.max(...allPrices);
-      const firstClose = ohlcData[0].close;
-      const lastClose = ohlcData[ohlcData.length - 1].close;
-      const change = lastClose - firstClose;
-      const changePercent = (change / firstClose) * 100;
-      return { minPrice: min, maxPrice: max, priceChange: change, priceChangePercent: changePercent, currentPrice: lastClose };
-    }
-
-    if (priceHistory.length === 0) {
+    if (ohlcData.length === 0) {
       return { minPrice: 0, maxPrice: 0, priceChange: 0, priceChangePercent: 0, currentPrice: 0 };
     }
 
-    const prices = priceHistory.map((p) => p.price);
-    const min = Math.min(...prices);
-    const max = Math.max(...prices);
-    const firstPrice = priceHistory[0].price;
-    const lastPrice = priceHistory[priceHistory.length - 1].price;
-    const change = lastPrice - firstPrice;
-    const changePercent = (change / firstPrice) * 100;
-
-    return { minPrice: min, maxPrice: max, priceChange: change, priceChangePercent: changePercent, currentPrice: lastPrice };
-  }, [priceHistory, ohlcData, chartType]);
+    const allPrices = ohlcData.flatMap((c) => [c.high, c.low]);
+    const min = Math.min(...allPrices);
+    const max = Math.max(...allPrices);
+    const firstClose = ohlcData[0].close;
+    const lastClose = ohlcData[ohlcData.length - 1].close;
+    const change = lastClose - firstClose;
+    const changePercent = (change / firstClose) * 100;
+    return { minPrice: min, maxPrice: max, priceChange: change, priceChangePercent: changePercent, currentPrice: lastClose };
+  }, [ohlcData]);
 
   const isPositive = priceChange >= 0;
-  const hasData = chartType === 'candlestick' ? ohlcData.length > 0 : priceHistory.length > 0;
+  const hasData = ohlcData.length > 0;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -306,23 +164,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
 
     ctx.clearRect(0, 0, width, height);
 
-    if (chartType === 'candlestick') {
-      drawCandlestickChart(ctx, ohlcData, width, height, minPrice, maxPrice, timeRange);
-    } else {
-      drawLineChart(
-        ctx,
-        priceHistory,
-        width,
-        height,
-        minPrice,
-        maxPrice,
-        isPositive,
-        timeRange,
-        chartSignals.buySignals,
-        chartSignals.sellSignals
-      );
-    }
-  }, [priceHistory, ohlcData, minPrice, maxPrice, isPositive, timeRange, chartType, hasData, chartSignals]);
+    drawCandlestickChart(ctx, ohlcData, width, height, minPrice, maxPrice, candleInterval);
+  }, [ohlcData, minPrice, maxPrice, candleInterval, hasData]);
 
   if (!selectedCoin) {
     return (
@@ -351,63 +194,43 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
-            {CHART_TYPES.map((type) => (
-              <button
-                key={type.value}
-                type="button"
-                onClick={() => setChartType(type.value)}
-                className={cn(
-                  'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                  chartType === type.value
-                    ? 'bg-slate-600 text-white'
-                    : 'text-white/50 hover:text-white/80',
-                )}
-                title={type.label}
-              >
-                {type.icon}
-              </button>
-            ))}
-          </div>
-          {chartType === 'candlestick' ? (
-            <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
-              {CANDLE_INTERVALS.map((interval) => (
-                <button
-                  key={interval.value}
-                  type="button"
-                  onClick={() => setCandleInterval(interval.value)}
-                  className={cn(
-                    'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                    candleInterval === interval.value
-                      ? 'bg-blue-500 text-white'
-                      : 'text-white/50 hover:text-white/80',
-                  )}
-                >
-                  {interval.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
-              {TIME_RANGES.map((range) => (
-                <button
-                  key={range.value}
-                  type="button"
-                  onClick={() => setTimeRange(range.value)}
-                  className={cn(
-                    'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                    timeRange === range.value
-                      ? 'bg-blue-500 text-white'
-                      : 'text-white/50 hover:text-white/80',
-                  )}
-                >
-                  {range.label}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
+          {CANDLE_INTERVALS.map((interval) => (
+            <button
+              key={interval.value}
+              type="button"
+              onClick={() => setCandleInterval(interval.value)}
+              className={cn(
+                'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
+                candleInterval === interval.value
+                  ? 'bg-blue-500 text-white'
+                  : 'text-white/50 hover:text-white/80',
+              )}
+            >
+              {interval.label}
+            </button>
+          ))}
         </div>
+      </div>
+
+      {/* Candle count and Load More button */}
+      <div className="flex-shrink-0 flex items-center justify-between mb-2">
+        <span className="text-xs text-white/40">
+          {ohlcData.length} candles
+        </span>
+        <button
+          type="button"
+          onClick={handleLoadMore}
+          disabled={isLoadingMore || isLoading}
+          className={cn(
+            'flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors',
+            'bg-slate-700/50 text-white/60 hover:text-white hover:bg-slate-600/50',
+            'disabled:opacity-50 disabled:cursor-not-allowed',
+          )}
+        >
+          <BiHistory size={14} className={isLoadingMore ? 'animate-spin' : ''} />
+          {isLoadingMore ? 'Loading...' : 'Load More History'}
+        </button>
       </div>
 
       <div className="relative flex-1 min-h-0">
