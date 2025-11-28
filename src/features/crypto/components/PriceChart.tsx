@@ -752,25 +752,31 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   }
 
   return (
-    <div className={cn('bg-slate-800/50 rounded-xl border border-white/10 p-5 flex flex-col overflow-hidden', className)}>
-      <div className="flex-shrink-0 flex items-start justify-between mb-4">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            {selectedCoin.image && (
-              <img src={selectedCoin.image} alt={selectedCoin.name} className="w-8 h-8 rounded-full" />
-            )}
-            <h2 className="text-lg font-semibold text-white">{selectedCoin.name}</h2>
-            <span className="text-white/40 uppercase text-sm">{selectedCoin.symbol}</span>
-          </div>
-          <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold text-white">{formatPrice(currentPrice)}</span>
-            <span className={cn('text-sm font-medium', isPositive ? 'text-green-400' : 'text-red-400')}>
-              {isPositive ? '+' : ''}{priceChangePercent.toFixed(2)}%
-            </span>
-          </div>
-        </div>
+    <div className={cn('bg-slate-800/50 rounded-xl border border-white/10 flex overflow-hidden', className)}>
+      {/* Left sidebar panel for indicators */}
+      <div className="w-48 flex-shrink-0 border-r border-white/10 p-3 flex flex-col">
+        <IndicatorSelector className="flex-1 overflow-y-auto" />
+      </div>
 
-        <div className="flex flex-col items-end gap-2">
+      {/* Main chart area */}
+      <div className="flex-1 flex flex-col p-5 min-w-0">
+        <div className="flex-shrink-0 flex items-start justify-between mb-4">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              {selectedCoin.image && (
+                <img src={selectedCoin.image} alt={selectedCoin.name} className="w-8 h-8 rounded-full" />
+              )}
+              <h2 className="text-lg font-semibold text-white">{selectedCoin.name}</h2>
+              <span className="text-white/40 uppercase text-sm">{selectedCoin.symbol}</span>
+            </div>
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl font-bold text-white">{formatPrice(currentPrice)}</span>
+              <span className={cn('text-sm font-medium', isPositive ? 'text-green-400' : 'text-red-400')}>
+                {isPositive ? '+' : ''}{priceChangePercent.toFixed(2)}%
+              </span>
+            </div>
+          </div>
+
           <div className="flex gap-1 bg-slate-700/50 rounded-lg p-1">
             {CANDLE_INTERVALS.map((interval) => (
               <button
@@ -788,86 +794,83 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
               </button>
             ))}
           </div>
-          
-          {/* Indicator Selector */}
-          <IndicatorSelector className="w-48" />
         </div>
-      </div>
 
-      {/* Controls row */}
-      <div className="flex-shrink-0 flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-white/40">
-            {ohlcData.length} candles • Showing {viewState.visibleEndIndex - viewState.visibleStartIndex + 1}
-          </span>
-          <button
-            type="button"
-            onClick={handleLoadMore}
-            disabled={isLoadingMore || isLoading}
-            className={cn(
-              'flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded transition-colors',
-              'bg-slate-700/50 text-white/60 hover:text-white hover:bg-slate-600/50',
-              'disabled:opacity-50 disabled:cursor-not-allowed',
-            )}
-          >
-            <BiHistory size={12} className={isLoadingMore ? 'animate-spin' : ''} />
-            {isLoadingMore ? 'Loading...' : 'Load More'}
-          </button>
+        {/* Controls row */}
+        <div className="flex-shrink-0 flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-white/40">
+              {ohlcData.length} candles • Showing {viewState.visibleEndIndex - viewState.visibleStartIndex + 1}
+            </span>
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              disabled={isLoadingMore || isLoading}
+              className={cn(
+                'flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded transition-colors',
+                'bg-slate-700/50 text-white/60 hover:text-white hover:bg-slate-600/50',
+                'disabled:opacity-50 disabled:cursor-not-allowed',
+              )}
+            >
+              <BiHistory size={12} className={isLoadingMore ? 'animate-spin' : ''} />
+              {isLoadingMore ? 'Loading...' : 'Load More'}
+            </button>
+          </div>
+          
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => handleZoom(100)}
+              className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+              title="Zoom Out"
+            >
+              <BiZoomOut size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleZoom(-100)}
+              className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+              title="Zoom In"
+            >
+              <BiZoomIn size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+              title="Reset View"
+            >
+              <BiReset size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div 
+          ref={containerRef}
+          className="relative flex-1 min-h-0 cursor-crosshair"
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseLeave}
+          onWheel={handleWheel}
+        >
+          {isLoading ? (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Loader />
+            </div>
+          ) : (
+            <canvas
+              ref={canvasRef}
+              className="w-full h-full"
+              style={{ width: '100%', height: '100%' }}
+            />
+          )}
         </div>
         
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => handleZoom(100)}
-            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
-            title="Zoom Out"
-          >
-            <BiZoomOut size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleZoom(-100)}
-            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
-            title="Zoom In"
-          >
-            <BiZoomIn size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={handleResetView}
-            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
-            title="Reset View"
-          >
-            <BiReset size={16} />
-          </button>
+        {/* Instructions hint */}
+        <div className="flex-shrink-0 mt-2 text-[10px] text-white/30 text-center">
+          Drag to pan • Scroll to navigate • Ctrl+Scroll to zoom • Hover for details
         </div>
-      </div>
-
-      <div 
-        ref={containerRef}
-        className="relative flex-1 min-h-0 cursor-crosshair"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseLeave}
-        onWheel={handleWheel}
-      >
-        {isLoading ? (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Loader />
-          </div>
-        ) : (
-          <canvas
-            ref={canvasRef}
-            className="w-full h-full"
-            style={{ width: '100%', height: '100%' }}
-          />
-        )}
-      </div>
-      
-      {/* Instructions hint */}
-      <div className="flex-shrink-0 mt-2 text-[10px] text-white/30 text-center">
-        Drag to pan • Scroll to navigate • Ctrl+Scroll to zoom • Hover for details
       </div>
     </div>
   );
