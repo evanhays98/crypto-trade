@@ -93,6 +93,7 @@ const getSourceValue = (
         case 'lower': return indicatorValue.lower ?? null;
         case 'signal': return indicatorValue.signal ?? null;
         case 'histogram': return indicatorValue.histogram ?? null;
+        case 'direction': return indicatorValue.directionValue ?? null;
         case 'value':
         default: return indicatorValue.value;
       }
@@ -131,6 +132,7 @@ const getTargetValue = (
         case 'lower': return indicatorValue.lower ?? null;
         case 'signal': return indicatorValue.signal ?? null;
         case 'histogram': return indicatorValue.histogram ?? null;
+        case 'direction': return indicatorValue.directionValue ?? null;
         case 'value':
         default: return indicatorValue.value;
       }

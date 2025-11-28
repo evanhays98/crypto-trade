@@ -20,6 +20,7 @@ export interface IndicatorValue {
   signal?: number | null;
   histogram?: number | null;
   direction?: 'up' | 'down';
+  directionValue?: number | null;  // 1 = up/bullish, -1 = down/bearish (for Supertrend)
 }
 
 export interface IndicatorResult {
@@ -259,6 +260,7 @@ export const calculateIndicator = (
         timestamp: c.timestamp,
         value: supertrend[i],
         direction: direction[i],
+        directionValue: direction[i] === 'up' ? 1 : -1,
       }));
       break;
     }

@@ -3,7 +3,7 @@ import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { useIndicatorStore } from '@/features/crypto/store/indicatorStoreHooks';
-import { useTradingStrategyStore } from '@/features/strategy/store/tradingStrategyStoreHooks';
+import { useTradingStrategyStore, useTradingStrategyStoreFn } from '@/features/strategy/store/tradingStrategyStoreHooks';
 import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { calculateIndicator, IndicatorResult, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
@@ -522,7 +522,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   const { selectedCoin, candleInterval } = useCryptoStore();
   const { setCandleInterval } = useCryptoStoreFn();
   const { indicators } = useIndicatorStore();
-  const { backtestResults, strategies } = useTradingStrategyStore();
+  const { backtestResults, strategies, focusTradeTimestamp } = useTradingStrategyStore();
+  const { clearFocusTradeTimestamp } = useTradingStrategyStoreFn();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   
   // Use coin symbol for Binance API
@@ -584,6 +585,56 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
       }));
     }
   }, [ohlcData.length, candleInterval]);
+
+  // Focus chart on trade when focusTradeTimestamp is set
+  useEffect(() => {
+    if (!focusTradeTimestamp || ohlcData.length === 0) return;
+    
+    const { entryTimestamp, exitTimestamp } = focusTradeTimestamp;
+    
+    // Find the indices for entry and exit timestamps
+    let entryIndex = ohlcData.findIndex((c) => c.timestamp >= entryTimestamp);
+    if (entryIndex === -1) entryIndex = 0;
+    
+    let exitIndex = exitTimestamp 
+      ? ohlcData.findIndex((c) => c.timestamp >= exitTimestamp)
+      : entryIndex + 10; // Show 10 candles if no exit
+    if (exitIndex === -1) exitIndex = ohlcData.length - 1;
+    
+    // Calculate visible range to center on the trade
+    const tradeLength = exitIndex - entryIndex;
+    const padding = Math.max(5, Math.floor(tradeLength * 0.5)); // Add padding around trade
+    
+    const newStart = Math.max(0, entryIndex - padding);
+    const newEnd = Math.min(ohlcData.length - 1, exitIndex + padding);
+    
+    // Calculate optimal candle width for this view
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const chartWidth = rect.width - 80;
+      const visibleCandles = newEnd - newStart + 1;
+      const optimalCandleWidth = Math.min(
+        MAX_CANDLE_WIDTH,
+        Math.max(MIN_CANDLE_WIDTH, chartWidth / (visibleCandles * 1.3))
+      );
+      
+      setViewState({
+        visibleStartIndex: newStart,
+        visibleEndIndex: newEnd,
+        candleWidth: optimalCandleWidth,
+      });
+    } else {
+      setViewState((prev) => ({
+        ...prev,
+        visibleStartIndex: newStart,
+        visibleEndIndex: newEnd,
+      }));
+    }
+    
+    // Clear the focus timestamp after scrolling
+    clearFocusTradeTimestamp();
+  }, [focusTradeTimestamp, ohlcData, clearFocusTradeTimestamp]);
 
   // Handle loading more historical data
   const handleLoadMore = async () => {

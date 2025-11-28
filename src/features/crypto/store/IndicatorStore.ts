@@ -1,9 +1,39 @@
 import { ObservableStore } from '@/shared/globalStore/store/ObservableStore';
 import { IndicatorConfig, IndicatorType, INDICATOR_DEFAULTS, getNextColor } from '@/features/crypto/services/indicators';
+import { getFromDb, saveInDb } from '@/shared/utils/dbHelp';
 
 export class IndicatorStore extends ObservableStore {
   indicators: IndicatorConfig[] = [];
   isAddMenuOpen: boolean = false;
+
+  // ============= Persistence =============
+
+  static fromJson(json: any): IndicatorStore {
+    const store = new IndicatorStore();
+    store.indicators = Array.isArray(json?.indicators) ? json.indicators : [];
+    return store;
+  }
+
+  toJson() {
+    return {
+      indicators: this.indicators,
+    };
+  }
+
+  async loadDb(): Promise<IndicatorStore | null> {
+    const data = await getFromDb<any>(this.storeName);
+    if (!data) return null;
+    const dbStore = IndicatorStore.fromJson(data);
+    this.indicators = dbStore.indicators;
+    this.notify();
+    return this;
+  }
+
+  async saveInDb() {
+    await saveInDb({ tableName: this.storeName, data: this.toJson() });
+  }
+
+  // ============= Indicator Management =============
 
   addIndicator(type: IndicatorType) {
     const defaults = INDICATOR_DEFAULTS[type];

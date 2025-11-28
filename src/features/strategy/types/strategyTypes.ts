@@ -20,7 +20,7 @@ export type ConditionSource =
 export interface StrategyIndicatorConfig {
   type: IndicatorType;
   params: Record<string, number>;
-  field?: 'value' | 'upper' | 'lower' | 'signal' | 'histogram';
+  field?: 'value' | 'upper' | 'lower' | 'signal' | 'histogram' | 'direction';
 }
 
 export interface ConditionTarget {

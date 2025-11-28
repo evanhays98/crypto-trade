@@ -6,8 +6,10 @@ import {
   StrategyDirection,
   ConditionOperator,
   StrategyIndicatorConfig,
+  Trade,
 } from '@/features/strategy/types/strategyTypes';
 import { IndicatorType, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
+import { getFromDb, saveInDb } from '@/shared/utils/dbHelp';
 import { v4 as uuidv4 } from 'uuid';
 
 // ============= Default Conditions =============
@@ -38,6 +40,40 @@ export class TradingStrategyStore extends ObservableStore {
   activeStrategyId: string | null = null;
   backtestResults: Map<string, BacktestResult> = new Map();
   isBacktesting: boolean = false;
+  
+  // Trade detail view
+  selectedTradeId: string | null = null;
+  focusTradeTimestamp: { entryTimestamp: number; exitTimestamp: number | null } | null = null;
+
+  // ============= Persistence =============
+
+  static fromJson(json: any): TradingStrategyStore {
+    const store = new TradingStrategyStore();
+    store.strategies = Array.isArray(json?.strategies) ? json.strategies : [];
+    store.activeStrategyId = json?.activeStrategyId ?? null;
+    return store;
+  }
+
+  toJson() {
+    return {
+      strategies: this.strategies,
+      activeStrategyId: this.activeStrategyId,
+    };
+  }
+
+  async loadDb(): Promise<TradingStrategyStore | null> {
+    const data = await getFromDb<any>(this.storeName);
+    if (!data) return null;
+    const dbStore = TradingStrategyStore.fromJson(data);
+    this.strategies = dbStore.strategies;
+    this.activeStrategyId = dbStore.activeStrategyId;
+    this.notify();
+    return this;
+  }
+
+  async saveInDb() {
+    await saveInDb({ tableName: this.storeName, data: this.toJson() });
+  }
 
   // ============= Strategy Management =============
 
@@ -189,6 +225,29 @@ export class TradingStrategyStore extends ObservableStore {
     });
   }
 
+  updateSourceIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        entryConditions: s.entryConditions.map(c => {
+          if (c.id !== conditionId || !c.source.indicator) return c;
+          return {
+            ...c,
+            source: {
+              ...c.source,
+              indicator: {
+                ...c.source.indicator,
+                field,
+              },
+              indicatorField: field,
+            },
+          };
+        }),
+      };
+    });
+  }
+
   updateConditionOperator(strategyId: string, conditionId: string, operator: ConditionOperator): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
@@ -269,6 +328,28 @@ export class TradingStrategyStore extends ObservableStore {
     });
   }
 
+  updateTargetIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        entryConditions: s.entryConditions.map(c => {
+          if (c.id !== conditionId || !c.target.indicator) return c;
+          return {
+            ...c,
+            target: {
+              ...c.target,
+              indicator: {
+                ...c.target.indicator,
+                field,
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
   toggleCondition(strategyId: string, conditionId: string): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
@@ -304,7 +385,7 @@ export class TradingStrategyStore extends ObservableStore {
   }
 
   updateExitConditionSource(
-    strategyId: string, 
+    strategyId: string,
     conditionId: string, 
     sourceType: StrategyCondition['source']['type'],
     indicator?: StrategyIndicatorConfig,
@@ -369,6 +450,29 @@ export class TradingStrategyStore extends ObservableStore {
     });
   }
 
+  updateExitSourceIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId || !c.source.indicator) return c;
+          return {
+            ...c,
+            source: {
+              ...c.source,
+              indicator: {
+                ...c.source.indicator,
+                field,
+              },
+              indicatorField: field,
+            },
+          };
+        }),
+      };
+    });
+  }
+
   updateExitConditionOperator(strategyId: string, conditionId: string, operator: ConditionOperator): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
@@ -382,7 +486,7 @@ export class TradingStrategyStore extends ObservableStore {
   }
 
   updateExitConditionTarget(
-    strategyId: string, 
+    strategyId: string,
     conditionId: string, 
     targetType: 'value' | 'indicator' | 'price',
     value?: number,
@@ -441,6 +545,28 @@ export class TradingStrategyStore extends ObservableStore {
               indicator: {
                 ...c.target.indicator,
                 params: { ...c.target.indicator.params, ...params },
+              },
+            },
+          };
+        }),
+      };
+    });
+  }
+
+  updateExitTargetIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        exitConditions: s.exitConditions.map(c => {
+          if (c.id !== conditionId || !c.target.indicator) return c;
+          return {
+            ...c,
+            target: {
+              ...c.target,
+              indicator: {
+                ...c.target.indicator,
+                field,
               },
             },
           };
@@ -519,5 +645,34 @@ export class TradingStrategyStore extends ObservableStore {
     });
     
     return allSignals.sort((a, b) => a.timestamp - b.timestamp);
+  }
+
+  // ============= Trade Detail & Focus =============
+
+  selectTrade(tradeId: string | null): void {
+    this.selectedTradeId = tradeId;
+  }
+
+  setFocusTradeTimestamp(timestamps: { entryTimestamp: number; exitTimestamp: number | null } | null): void {
+    this.focusTradeTimestamp = timestamps;
+  }
+
+  clearFocusTradeTimestamp(): void {
+    this.focusTradeTimestamp = null;
+  }
+
+  getSelectedTrade(): { trade: Trade; strategy: Strategy } | null {
+    if (!this.selectedTradeId) return null;
+    
+    for (const strategy of this.strategies) {
+      const result = this.backtestResults.get(strategy.id);
+      if (result) {
+        const trade = result.trades.find(t => t.id === this.selectedTradeId);
+        if (trade) {
+          return { trade, strategy };
+        }
+      }
+    }
+    return null;
   }
 }

@@ -11,10 +11,12 @@ import { runBacktest } from '@/features/strategy/services/strategyBacktest';
 import {
   Strategy,
   StrategyCondition,
+  StrategyIndicatorConfig,
   ConditionOperator,
   BacktestResult,
   Trade,
 } from '@/features/strategy/types/strategyTypes';
+import { TradeDetailModal } from './TradeDetailModal';
 import { 
   BiPlus, 
   BiTrash, 
@@ -42,6 +44,27 @@ const INDICATOR_LIST: { type: IndicatorType; label: string }[] = [
   { type: 'macd', label: 'MACD' },
 ];
 
+// Available fields per indicator type
+const INDICATOR_FIELDS: Record<IndicatorType, { value: string; label: string }[]> = {
+  sma: [{ value: 'value', label: 'Value' }],
+  ema: [{ value: 'value', label: 'Value' }],
+  bollinger: [
+    { value: 'value', label: 'Middle' },
+    { value: 'upper', label: 'Upper Band' },
+    { value: 'lower', label: 'Lower Band' },
+  ],
+  supertrend: [
+    { value: 'value', label: 'Line' },
+    { value: 'direction', label: 'Direction (1=Green, -1=Red)' },
+  ],
+  rsi: [{ value: 'value', label: 'Value' }],
+  macd: [
+    { value: 'value', label: 'MACD Line' },
+    { value: 'signal', label: 'Signal Line' },
+    { value: 'histogram', label: 'Histogram' },
+  ],
+};
+
 // ============= Condition Editor =============
 
 const OPERATORS: { value: ConditionOperator; label: string }[] = [
@@ -68,12 +91,22 @@ const ConditionEditor: React.FC<ConditionEditorProps> = ({ condition, strategyId
     toggleCondition,
     updateSourceIndicatorType,
     updateSourceIndicatorParams,
+    updateSourceIndicatorField,
     updateTargetIndicatorType,
     updateTargetIndicatorParams,
+    updateTargetIndicatorField,
   } = useTradingStrategyStoreFn();
 
   const sourceIndicator = condition.source.indicator;
   const targetIndicator = condition.target.indicator;
+  
+  // Get available fields for the current source indicator
+  const sourceFields = sourceIndicator ? INDICATOR_FIELDS[sourceIndicator.type] : [];
+  const hasMultipleSourceFields = sourceFields.length > 1;
+  
+  // Get available fields for the current target indicator
+  const targetFields = targetIndicator ? INDICATOR_FIELDS[targetIndicator.type] : [];
+  const hasMultipleTargetFields = targetFields.length > 1;
 
   return (
     <div className={cn(
@@ -152,6 +185,21 @@ const ConditionEditor: React.FC<ConditionEditorProps> = ({ condition, strategyId
         {/* Source indicator params */}
         {showSourceSettings && sourceIndicator && (
           <div className="mt-1 p-2 bg-slate-600/30 rounded space-y-1">
+            {/* Field selector for indicators with multiple outputs */}
+            {hasMultipleSourceFields && (
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12">Field</label>
+                <select
+                  value={sourceIndicator.field ?? 'value'}
+                  onChange={(e) => updateSourceIndicatorField(strategyId, condition.id, e.target.value as StrategyIndicatorConfig['field'])}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                >
+                  {sourceFields.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             {Object.entries(sourceIndicator.params).map(([key, value]) => (
               <div key={key} className="flex items-center gap-2">
                 <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
@@ -256,6 +304,21 @@ const ConditionEditor: React.FC<ConditionEditorProps> = ({ condition, strategyId
         {/* Target indicator params */}
         {showTargetSettings && targetIndicator && (
           <div className="mt-1 p-2 bg-slate-600/30 rounded space-y-1">
+            {/* Field selector for indicators with multiple outputs */}
+            {hasMultipleTargetFields && (
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12">Field</label>
+                <select
+                  value={targetIndicator.field ?? 'value'}
+                  onChange={(e) => updateTargetIndicatorField(strategyId, condition.id, e.target.value as StrategyIndicatorConfig['field'])}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                >
+                  {targetFields.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             {Object.entries(targetIndicator.params).map(([key, value]) => (
               <div key={key} className="flex items-center gap-2">
                 <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
@@ -291,14 +354,24 @@ const ExitConditionEditor: React.FC<ExitConditionEditorProps> = ({ condition, st
     toggleExitCondition,
     updateExitSourceIndicatorType,
     updateExitSourceIndicatorParams,
+    updateExitSourceIndicatorField,
     updateExitConditionOperator,
     updateExitTargetIndicatorType,
     updateExitTargetIndicatorParams,
+    updateExitTargetIndicatorField,
     updateExitConditionTarget,
   } = useTradingStrategyStoreFn();
 
   const sourceIndicator = condition.source.indicator;
   const targetIndicator = condition.target.indicator;
+  
+  // Get available fields for the current source indicator
+  const sourceFields = sourceIndicator ? INDICATOR_FIELDS[sourceIndicator.type] : [];
+  const hasMultipleSourceFields = sourceFields.length > 1;
+  
+  // Get available fields for the current target indicator
+  const targetFields = targetIndicator ? INDICATOR_FIELDS[targetIndicator.type] : [];
+  const hasMultipleTargetFields = targetFields.length > 1;
 
   return (
     <div className={cn(
@@ -353,6 +426,21 @@ const ExitConditionEditor: React.FC<ExitConditionEditorProps> = ({ condition, st
         
         {showSourceSettings && sourceIndicator && (
           <div className="p-2 bg-slate-600/30 rounded space-y-1">
+            {/* Field selector for indicators with multiple outputs */}
+            {hasMultipleSourceFields && (
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12">Field</label>
+                <select
+                  value={sourceIndicator.field ?? 'value'}
+                  onChange={(e) => updateExitSourceIndicatorField(strategyId, condition.id, e.target.value as StrategyIndicatorConfig['field'])}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                >
+                  {sourceFields.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             {Object.entries(sourceIndicator.params).map(([key, value]) => (
               <div key={key} className="flex items-center gap-2">
                 <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
@@ -430,6 +518,21 @@ const ExitConditionEditor: React.FC<ExitConditionEditorProps> = ({ condition, st
         
         {showTargetSettings && targetIndicator && (
           <div className="p-2 bg-slate-600/30 rounded space-y-1">
+            {/* Field selector for indicators with multiple outputs */}
+            {hasMultipleTargetFields && (
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12">Field</label>
+                <select
+                  value={targetIndicator.field ?? 'value'}
+                  onChange={(e) => updateExitTargetIndicatorField(strategyId, condition.id, e.target.value as StrategyIndicatorConfig['field'])}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                >
+                  {targetFields.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             {Object.entries(targetIndicator.params).map(([key, value]) => (
               <div key={key} className="flex items-center gap-2">
                 <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
@@ -689,9 +792,11 @@ const StrategyCard: React.FC<StrategyCardProps> = ({
 
 interface TradeListProps {
   trades: Trade[];
+  strategy: Strategy;
+  onTradeClick: (trade: Trade) => void;
 }
 
-const TradeList: React.FC<TradeListProps> = ({ trades }) => {
+const TradeList: React.FC<TradeListProps> = ({ trades, strategy, onTradeClick }) => {
   const formatDate = (timestamp: number) => {
     return new Date(timestamp).toLocaleDateString('fr-FR', {
       day: '2-digit',
@@ -703,10 +808,10 @@ const TradeList: React.FC<TradeListProps> = ({ trades }) => {
 
   const getTradeBackgroundColor = (status: string) => {
     switch (status) {
-      case 'closed_profit': return 'bg-green-500/10';
-      case 'closed_loss': return 'bg-red-500/10';
-      case 'indeterminate': return 'bg-orange-500/15';
-      default: return 'bg-white/5';
+      case 'closed_profit': return 'bg-green-500/10 hover:bg-green-500/20';
+      case 'closed_loss': return 'bg-red-500/10 hover:bg-red-500/20';
+      case 'indeterminate': return 'bg-orange-500/15 hover:bg-orange-500/25';
+      default: return 'bg-white/5 hover:bg-white/10';
     }
   };
 
@@ -727,8 +832,9 @@ const TradeList: React.FC<TradeListProps> = ({ trades }) => {
       {trades.map((trade) => (
         <div
           key={trade.id}
+          onClick={() => onTradeClick(trade)}
           className={cn(
-            'flex items-center gap-2 px-2 py-1.5 rounded text-[10px]',
+            'flex items-center gap-2 px-2 py-1.5 rounded text-[10px] cursor-pointer transition-colors',
             getTradeBackgroundColor(trade.status)
           )}
         >
@@ -765,9 +871,28 @@ interface BacktestResultsViewProps {
 
 const BacktestResultsView: React.FC<BacktestResultsViewProps> = ({ result, strategy }) => {
   const { stats, trades } = result;
+  const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
+
+  const handleTradeClick = useCallback((trade: Trade) => {
+    setSelectedTrade(trade);
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
+    setSelectedTrade(null);
+  }, []);
 
   return (
     <div className="space-y-4">
+      {/* Trade Detail Modal */}
+      {selectedTrade && (
+        <TradeDetailModal
+          trade={selectedTrade}
+          strategy={strategy}
+          open={!!selectedTrade}
+          onClose={handleCloseModal}
+        />
+      )}
+
       {/* Strategy info header */}
       <div className="flex items-center gap-2 pb-2 border-b border-white/10">
         <div className={cn(
@@ -852,8 +977,12 @@ const BacktestResultsView: React.FC<BacktestResultsViewProps> = ({ result, strat
 
       {/* Trade list */}
       <div>
-        <h5 className="text-xs font-medium text-white/60 mb-2">Trade History</h5>
-        <TradeList trades={trades.slice().reverse()} />
+        <h5 className="text-xs font-medium text-white/60 mb-2">Trade History (click for details)</h5>
+        <TradeList 
+          trades={trades.slice().reverse()} 
+          strategy={strategy}
+          onTradeClick={handleTradeClick}
+        />
       </div>
     </div>
   );
