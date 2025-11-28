@@ -1,11 +1,11 @@
-import React, { useMemo, useRef, useEffect, useState } from 'react';
+import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { Loader } from '@/shared/components/Loader';
-import { BiHistory } from 'react-icons/bi';
+import { BiHistory, BiZoomIn, BiZoomOut, BiReset } from 'react-icons/bi';
 
 interface Props {
   className?: string;
@@ -24,36 +24,75 @@ const formatPrice = (price: number): string => {
 
 const formatDate = (timestamp: number, interval: BinanceInterval): string => {
   const date = new Date(timestamp);
-  // Show time for intraday intervals
   if (['1m', '5m', '15m', '30m', '1h', '4h'].includes(interval)) {
     return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   }
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
+const formatFullDate = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  return date.toLocaleString('en-US', { 
+    month: 'short', 
+    day: 'numeric',
+    hour: '2-digit', 
+    minute: '2-digit' 
+  });
+};
+
+interface ChartViewState {
+  visibleStartIndex: number;
+  visibleEndIndex: number;
+  candleWidth: number;
+}
+
+const MIN_CANDLE_WIDTH = 3;
+const MAX_CANDLE_WIDTH = 30;
+const DEFAULT_CANDLE_WIDTH = 10;
+const MIN_VISIBLE_CANDLES = 20;
+
 const drawCandlestickChart = (
   ctx: CanvasRenderingContext2D,
   ohlcData: OHLCPoint[],
   width: number,
   height: number,
-  minPrice: number,
-  maxPrice: number,
   interval: BinanceInterval,
+  viewState: ChartViewState,
+  crosshair: { x: number; y: number } | null,
 ) => {
-  const padding = { top: 30, right: 30, bottom: 40, left: 80 };
+  const padding = { top: 20, right: 70, bottom: 30, left: 10 };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
+  
+  // Get visible data slice
+  const { visibleStartIndex, visibleEndIndex, candleWidth } = viewState;
+  const visibleData = ohlcData.slice(visibleStartIndex, visibleEndIndex + 1);
+  
+  if (visibleData.length === 0) return;
+  
+  // Calculate price range for visible data with padding
+  const visiblePrices = visibleData.flatMap((c) => [c.high, c.low]);
+  const minPrice = Math.min(...visiblePrices);
+  const maxPrice = Math.max(...visiblePrices);
   const priceRange = maxPrice - minPrice || 1;
+  const pricePadding = priceRange * 0.05;
+  const paddedMinPrice = minPrice - pricePadding;
+  const paddedMaxPrice = maxPrice + pricePadding;
+  const paddedPriceRange = paddedMaxPrice - paddedMinPrice;
 
-  const candleWidth = Math.max(3, Math.min(16, (chartWidth / ohlcData.length) * 0.7));
-  const gap = (chartWidth - candleWidth * ohlcData.length) / (ohlcData.length - 1 || 1);
+  const gap = Math.max(1, candleWidth * 0.3);
+  const totalCandleWidth = candleWidth + gap;
 
-  const getX = (index: number) => padding.left + index * (candleWidth + gap) + candleWidth / 2;
+  const getX = (index: number) => padding.left + (index - visibleStartIndex) * totalCandleWidth + candleWidth / 2;
   const getY = (price: number) =>
-    padding.top + chartHeight - ((price - minPrice) / priceRange) * chartHeight;
+    padding.top + chartHeight - ((price - paddedMinPrice) / paddedPriceRange) * chartHeight;
 
-  // Draw grid lines
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+  // Clear canvas
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, width, height);
+
+  // Draw horizontal grid lines and price labels
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
   ctx.lineWidth = 1;
   const gridLines = 6;
   Array.from({ length: gridLines }).forEach((_, i) => {
@@ -63,16 +102,17 @@ const drawCandlestickChart = (
     ctx.lineTo(width - padding.right, y);
     ctx.stroke();
 
-    const price = maxPrice - (priceRange / (gridLines - 1)) * i;
+    const price = paddedMaxPrice - (paddedPriceRange / (gridLines - 1)) * i;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.font = '11px system-ui';
-    ctx.textAlign = 'right';
-    ctx.fillText(formatPrice(price), padding.left - 12, y + 4);
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillText(formatPrice(price), width - padding.right + 8, y + 3);
   });
 
   // Draw candlesticks
-  ohlcData.forEach((candle, i) => {
-    const x = getX(i);
+  visibleData.forEach((candle, i) => {
+    const actualIndex = visibleStartIndex + i;
+    const x = getX(actualIndex);
     const isGreen = candle.close >= candle.open;
     const color = isGreen ? '#22c55e' : '#ef4444';
 
@@ -95,15 +135,89 @@ const drawCandlestickChart = (
 
   // Draw time labels
   ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-  ctx.font = '11px system-ui';
+  ctx.font = '10px system-ui';
   ctx.textAlign = 'center';
-  const labelCount = 8;
-  const labelStep = Math.floor(ohlcData.length / (labelCount - 1));
-  Array.from({ length: labelCount }).forEach((_, i) => {
-    const index = Math.min(i * labelStep, ohlcData.length - 1);
-    const x = getX(index);
-    ctx.fillText(formatDate(ohlcData[index].timestamp, interval), x, height - 12);
+  const visibleCount = visibleData.length;
+  const labelCount = Math.min(8, Math.floor(visibleCount / 10) + 1);
+  const labelStep = Math.max(1, Math.floor(visibleCount / labelCount));
+  
+  Array.from({ length: labelCount + 1 }).forEach((_, i) => {
+    const localIndex = Math.min(i * labelStep, visibleCount - 1);
+    const actualIndex = visibleStartIndex + localIndex;
+    if (actualIndex < ohlcData.length) {
+      const x = getX(actualIndex);
+      if (x >= padding.left && x <= width - padding.right) {
+        ctx.fillText(formatDate(ohlcData[actualIndex].timestamp, interval), x, height - 8);
+      }
+    }
   });
+
+  // Draw crosshair if hovering
+  if (crosshair && crosshair.x >= padding.left && crosshair.x <= width - padding.right) {
+    // Find closest candle
+    const candleIndex = Math.round((crosshair.x - padding.left) / totalCandleWidth) + visibleStartIndex;
+    const clampedIndex = Math.max(visibleStartIndex, Math.min(visibleEndIndex, candleIndex));
+    
+    if (clampedIndex >= 0 && clampedIndex < ohlcData.length) {
+      const candle = ohlcData[clampedIndex];
+      const candleX = getX(clampedIndex);
+      
+      // Vertical line
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(candleX, padding.top);
+      ctx.lineTo(candleX, height - padding.bottom);
+      ctx.stroke();
+      
+      // Horizontal line
+      ctx.beginPath();
+      ctx.moveTo(padding.left, crosshair.y);
+      ctx.lineTo(width - padding.right, crosshair.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      
+      // Price label on right
+      const hoverPrice = paddedMaxPrice - ((crosshair.y - padding.top) / chartHeight) * paddedPriceRange;
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(width - padding.right + 2, crosshair.y - 10, padding.right - 4, 20);
+      ctx.fillStyle = '#fff';
+      ctx.font = '10px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(formatPrice(hoverPrice), width - padding.right + 6, crosshair.y + 4);
+      
+      // OHLC info tooltip at top
+      const tooltipY = 12;
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'left';
+      const isGreen = candle.close >= candle.open;
+      
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.fillText(formatFullDate(candle.timestamp), padding.left, tooltipY);
+      
+      const ohlcStartX = padding.left + 140;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillText('O:', ohlcStartX, tooltipY);
+      ctx.fillStyle = isGreen ? '#22c55e' : '#ef4444';
+      ctx.fillText(formatPrice(candle.open), ohlcStartX + 15, tooltipY);
+      
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillText('H:', ohlcStartX + 90, tooltipY);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillText(formatPrice(candle.high), ohlcStartX + 105, tooltipY);
+      
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillText('L:', ohlcStartX + 180, tooltipY);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText(formatPrice(candle.low), ohlcStartX + 193, tooltipY);
+      
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillText('C:', ohlcStartX + 268, tooltipY);
+      ctx.fillStyle = isGreen ? '#22c55e' : '#ef4444';
+      ctx.fillText(formatPrice(candle.close), ohlcStartX + 283, tooltipY);
+    }
+  }
 };
 
 export const PriceChart: React.FC<Props> = ({ className }) => {
@@ -117,6 +231,40 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   const { data: ohlcData = [], isLoading, loadMoreHistory } = useOHLCQuery(coinSymbol, candleInterval);
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  
+  // View state for zoom/pan
+  const [viewState, setViewState] = useState<ChartViewState>({
+    visibleStartIndex: 0,
+    visibleEndIndex: 0,
+    candleWidth: DEFAULT_CANDLE_WIDTH,
+  });
+  
+  // Crosshair state
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
+  
+  // Dragging state
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState<{ x: number; startIndex: number } | null>(null);
+
+  // Initialize view to show latest candles when data changes
+  useEffect(() => {
+    if (ohlcData.length > 0) {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      
+      const rect = canvas.getBoundingClientRect();
+      const chartWidth = rect.width - 80; // approximate padding
+      const visibleCandles = Math.floor(chartWidth / (viewState.candleWidth + viewState.candleWidth * 0.3));
+      const clampedVisible = Math.max(MIN_VISIBLE_CANDLES, Math.min(ohlcData.length, visibleCandles));
+      
+      setViewState((prev) => ({
+        ...prev,
+        visibleStartIndex: Math.max(0, ohlcData.length - clampedVisible),
+        visibleEndIndex: ohlcData.length - 1,
+      }));
+    }
+  }, [ohlcData.length, candleInterval]);
 
   // Handle loading more historical data
   const handleLoadMore = async () => {
@@ -128,24 +276,211 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     }
   };
 
-  const { minPrice, maxPrice, priceChange, priceChangePercent, currentPrice } = useMemo(() => {
+  // Calculate visible candle count based on width and candle size
+  const recalculateVisibleRange = useCallback((newCandleWidth: number, centerIndex?: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas || ohlcData.length === 0) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const chartWidth = rect.width - 80;
+    const totalCandleWidth = newCandleWidth + newCandleWidth * 0.3;
+    const visibleCandles = Math.floor(chartWidth / totalCandleWidth);
+    const clampedVisible = Math.max(MIN_VISIBLE_CANDLES, visibleCandles);
+    
+    setViewState((prev) => {
+      const center = centerIndex ?? Math.floor((prev.visibleStartIndex + prev.visibleEndIndex) / 2);
+      const halfVisible = Math.floor(clampedVisible / 2);
+      
+      let newStart = center - halfVisible;
+      let newEnd = center + halfVisible;
+      
+      // Clamp to data bounds
+      if (newStart < 0) {
+        newStart = 0;
+        newEnd = Math.min(ohlcData.length - 1, clampedVisible - 1);
+      }
+      if (newEnd >= ohlcData.length) {
+        newEnd = ohlcData.length - 1;
+        newStart = Math.max(0, ohlcData.length - clampedVisible);
+      }
+      
+      return {
+        candleWidth: newCandleWidth,
+        visibleStartIndex: newStart,
+        visibleEndIndex: newEnd,
+      };
+    });
+  }, [ohlcData.length]);
+
+  // Zoom handler
+  const handleZoom = useCallback((delta: number, centerX?: number) => {
+    setViewState((prev) => {
+      const zoomFactor = delta > 0 ? 0.9 : 1.1;
+      const newWidth = Math.max(MIN_CANDLE_WIDTH, Math.min(MAX_CANDLE_WIDTH, prev.candleWidth * zoomFactor));
+      
+      if (newWidth === prev.candleWidth) return prev;
+      
+      // Calculate center index from mouse position
+      const canvas = canvasRef.current;
+      let centerIndex = Math.floor((prev.visibleStartIndex + prev.visibleEndIndex) / 2);
+      
+      if (centerX !== undefined && canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const chartX = centerX - rect.left - 10;
+        const totalCandleWidth = prev.candleWidth + prev.candleWidth * 0.3;
+        const relativeIndex = Math.floor(chartX / totalCandleWidth);
+        centerIndex = prev.visibleStartIndex + relativeIndex;
+        centerIndex = Math.max(prev.visibleStartIndex, Math.min(prev.visibleEndIndex, centerIndex));
+      }
+      
+      // Recalculate visible range
+      const chartWidth = canvas ? canvas.getBoundingClientRect().width - 80 : 800;
+      const totalCandleWidth = newWidth + newWidth * 0.3;
+      const visibleCandles = Math.floor(chartWidth / totalCandleWidth);
+      const clampedVisible = Math.max(MIN_VISIBLE_CANDLES, visibleCandles);
+      const halfVisible = Math.floor(clampedVisible / 2);
+      
+      let newStart = centerIndex - halfVisible;
+      let newEnd = centerIndex + halfVisible;
+      
+      if (newStart < 0) {
+        newStart = 0;
+        newEnd = Math.min(ohlcData.length - 1, clampedVisible - 1);
+      }
+      if (newEnd >= ohlcData.length) {
+        newEnd = ohlcData.length - 1;
+        newStart = Math.max(0, ohlcData.length - clampedVisible);
+      }
+      
+      return {
+        candleWidth: newWidth,
+        visibleStartIndex: newStart,
+        visibleEndIndex: newEnd,
+      };
+    });
+  }, [ohlcData.length]);
+
+  // Pan handler
+  const handlePan = useCallback((deltaCandles: number) => {
+    setViewState((prev) => {
+      const visibleCount = prev.visibleEndIndex - prev.visibleStartIndex;
+      let newStart = prev.visibleStartIndex + deltaCandles;
+      let newEnd = prev.visibleEndIndex + deltaCandles;
+      
+      // Clamp to bounds
+      if (newStart < 0) {
+        newStart = 0;
+        newEnd = visibleCount;
+      }
+      if (newEnd >= ohlcData.length) {
+        newEnd = ohlcData.length - 1;
+        newStart = Math.max(0, ohlcData.length - 1 - visibleCount);
+      }
+      
+      return {
+        ...prev,
+        visibleStartIndex: newStart,
+        visibleEndIndex: newEnd,
+      };
+    });
+  }, [ohlcData.length]);
+
+  // Reset view to show latest data
+  const handleResetView = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || ohlcData.length === 0) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const chartWidth = rect.width - 80;
+    const totalCandleWidth = DEFAULT_CANDLE_WIDTH + DEFAULT_CANDLE_WIDTH * 0.3;
+    const visibleCandles = Math.floor(chartWidth / totalCandleWidth);
+    const clampedVisible = Math.max(MIN_VISIBLE_CANDLES, Math.min(ohlcData.length, visibleCandles));
+    
+    setViewState({
+      candleWidth: DEFAULT_CANDLE_WIDTH,
+      visibleStartIndex: Math.max(0, ohlcData.length - clampedVisible),
+      visibleEndIndex: ohlcData.length - 1,
+    });
+  }, [ohlcData.length]);
+
+  // Mouse event handlers
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    setIsDragging(true);
+    setDragStart({ x: e.clientX, startIndex: viewState.visibleStartIndex });
+  }, [viewState.visibleStartIndex]);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    setCrosshair({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    
+    if (isDragging && dragStart) {
+      const deltaX = dragStart.x - e.clientX;
+      const totalCandleWidth = viewState.candleWidth + viewState.candleWidth * 0.3;
+      const deltaCandles = Math.round(deltaX / totalCandleWidth);
+      
+      if (deltaCandles !== 0) {
+        const newStart = dragStart.startIndex + deltaCandles;
+        const visibleCount = viewState.visibleEndIndex - viewState.visibleStartIndex;
+        
+        let clampedStart = Math.max(0, Math.min(ohlcData.length - 1 - visibleCount, newStart));
+        let clampedEnd = clampedStart + visibleCount;
+        
+        setViewState((prev) => ({
+          ...prev,
+          visibleStartIndex: clampedStart,
+          visibleEndIndex: clampedEnd,
+        }));
+      }
+    }
+  }, [isDragging, dragStart, viewState.candleWidth, viewState.visibleStartIndex, viewState.visibleEndIndex, ohlcData.length]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false);
+    setDragStart(null);
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    setCrosshair(null);
+    setIsDragging(false);
+    setDragStart(null);
+  }, []);
+
+  const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.preventDefault();
+    
+    if (e.ctrlKey || e.metaKey) {
+      // Zoom with ctrl/cmd + scroll
+      handleZoom(e.deltaY, e.clientX);
+    } else {
+      // Pan with regular scroll
+      const totalCandleWidth = viewState.candleWidth + viewState.candleWidth * 0.3;
+      const deltaCandles = Math.round(e.deltaX / totalCandleWidth) || (e.deltaY > 0 ? 3 : -3);
+      handlePan(deltaCandles);
+    }
+  }, [handleZoom, handlePan, viewState.candleWidth]);
+
+  // Get stats for visible data
+  const { priceChange, priceChangePercent, currentPrice } = useMemo(() => {
     if (ohlcData.length === 0) {
-      return { minPrice: 0, maxPrice: 0, priceChange: 0, priceChangePercent: 0, currentPrice: 0 };
+      return { priceChange: 0, priceChangePercent: 0, currentPrice: 0 };
     }
 
-    const allPrices = ohlcData.flatMap((c) => [c.high, c.low]);
-    const min = Math.min(...allPrices);
-    const max = Math.max(...allPrices);
-    const firstClose = ohlcData[0].close;
-    const lastClose = ohlcData[ohlcData.length - 1].close;
+    const firstClose = ohlcData[viewState.visibleStartIndex]?.close ?? ohlcData[0].close;
+    const lastClose = ohlcData[viewState.visibleEndIndex]?.close ?? ohlcData[ohlcData.length - 1].close;
+    const latestClose = ohlcData[ohlcData.length - 1].close;
     const change = lastClose - firstClose;
     const changePercent = (change / firstClose) * 100;
-    return { minPrice: min, maxPrice: max, priceChange: change, priceChangePercent: changePercent, currentPrice: lastClose };
-  }, [ohlcData]);
+    
+    return { priceChange: change, priceChangePercent: changePercent, currentPrice: latestClose };
+  }, [ohlcData, viewState.visibleStartIndex, viewState.visibleEndIndex]);
 
   const isPositive = priceChange >= 0;
   const hasData = ohlcData.length > 0;
 
+  // Draw chart
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !hasData) return;
@@ -159,13 +494,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
 
-    const width = rect.width;
-    const height = rect.height;
-
-    ctx.clearRect(0, 0, width, height);
-
-    drawCandlestickChart(ctx, ohlcData, width, height, minPrice, maxPrice, candleInterval);
-  }, [ohlcData, minPrice, maxPrice, candleInterval, hasData]);
+    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair);
+  }, [ohlcData, candleInterval, hasData, viewState, crosshair]);
 
   if (!selectedCoin) {
     return (
@@ -213,27 +543,64 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
         </div>
       </div>
 
-      {/* Candle count and Load More button */}
+      {/* Controls row */}
       <div className="flex-shrink-0 flex items-center justify-between mb-2">
-        <span className="text-xs text-white/40">
-          {ohlcData.length} candles
-        </span>
-        <button
-          type="button"
-          onClick={handleLoadMore}
-          disabled={isLoadingMore || isLoading}
-          className={cn(
-            'flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors',
-            'bg-slate-700/50 text-white/60 hover:text-white hover:bg-slate-600/50',
-            'disabled:opacity-50 disabled:cursor-not-allowed',
-          )}
-        >
-          <BiHistory size={14} className={isLoadingMore ? 'animate-spin' : ''} />
-          {isLoadingMore ? 'Loading...' : 'Load More History'}
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-white/40">
+            {ohlcData.length} candles • Showing {viewState.visibleEndIndex - viewState.visibleStartIndex + 1}
+          </span>
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            disabled={isLoadingMore || isLoading}
+            className={cn(
+              'flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded transition-colors',
+              'bg-slate-700/50 text-white/60 hover:text-white hover:bg-slate-600/50',
+              'disabled:opacity-50 disabled:cursor-not-allowed',
+            )}
+          >
+            <BiHistory size={12} className={isLoadingMore ? 'animate-spin' : ''} />
+            {isLoadingMore ? 'Loading...' : 'Load More'}
+          </button>
+        </div>
+        
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => handleZoom(100)}
+            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+            title="Zoom Out"
+          >
+            <BiZoomOut size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom(-100)}
+            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+            title="Zoom In"
+          >
+            <BiZoomIn size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetView}
+            className="p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded transition-colors"
+            title="Reset View"
+          >
+            <BiReset size={16} />
+          </button>
+        </div>
       </div>
 
-      <div className="relative flex-1 min-h-0">
+      <div 
+        ref={containerRef}
+        className="relative flex-1 min-h-0 cursor-crosshair"
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseLeave}
+        onWheel={handleWheel}
+      >
         {isLoading ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <Loader />
@@ -245,6 +612,11 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
             style={{ width: '100%', height: '100%' }}
           />
         )}
+      </div>
+      
+      {/* Instructions hint */}
+      <div className="flex-shrink-0 mt-2 text-[10px] text-white/30 text-center">
+        Drag to pan • Scroll to navigate • Ctrl+Scroll to zoom • Hover for details
       </div>
     </div>
   );
