@@ -446,6 +446,27 @@ const TradeList: React.FC<TradeListProps> = ({ trades }) => {
     });
   };
 
+  const getTradeBackgroundColor = (status: string) => {
+    switch (status) {
+      case 'closed_profit': return 'bg-green-500/10';
+      case 'closed_loss': return 'bg-red-500/10';
+      case 'indeterminate': return 'bg-orange-500/15';
+      default: return 'bg-white/5';
+    }
+  };
+
+  const getPnlDisplay = (trade: Trade) => {
+    if (trade.status === 'indeterminate') {
+      return <span className="text-orange-400 font-medium">?</span>;
+    }
+    const pnl = trade.pnlPercent ?? 0;
+    return (
+      <span className={cn('font-medium', pnl >= 0 ? 'text-green-400' : 'text-red-400')}>
+        {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}%
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-1 max-h-48 overflow-y-auto">
       {trades.map((trade) => (
@@ -453,7 +474,7 @@ const TradeList: React.FC<TradeListProps> = ({ trades }) => {
           key={trade.id}
           className={cn(
             'flex items-center gap-2 px-2 py-1.5 rounded text-[10px]',
-            trade.status === 'closed_profit' ? 'bg-green-500/10' : 'bg-red-500/10'
+            getTradeBackgroundColor(trade.status)
           )}
         >
           <span className={cn(
@@ -465,12 +486,14 @@ const TradeList: React.FC<TradeListProps> = ({ trades }) => {
           <span className="text-white/40">{formatDate(trade.entryTimestamp)}</span>
           <span className="text-white/60">${trade.entryPrice.toFixed(2)}</span>
           <span className="text-white/40">→</span>
-          <span className="text-white/60">${trade.exitPrice?.toFixed(2)}</span>
           <span className={cn(
-            'ml-auto font-medium',
-            (trade.pnlPercent ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'
+            'text-white/60',
+            trade.status === 'indeterminate' && 'text-orange-400'
           )}>
-            {(trade.pnlPercent ?? 0) >= 0 ? '+' : ''}{trade.pnlPercent?.toFixed(2)}%
+            {trade.status === 'indeterminate' ? '?' : `$${trade.exitPrice?.toFixed(2)}`}
+          </span>
+          <span className="ml-auto">
+            {getPnlDisplay(trade)}
           </span>
         </div>
       ))}
@@ -581,8 +604,16 @@ export const TradingStrategyPanel: React.FC<Props> = ({ className }) => {
             </div>
             <div className="bg-slate-700/30 rounded p-2">
               <div className="text-[10px] text-white/40">Trades</div>
-              <div className="text-sm font-medium text-white">
-                {activeResult.stats.winningTrades}W / {activeResult.stats.losingTrades}L
+              <div className="text-sm font-medium text-white flex items-center gap-1">
+                <span className="text-green-400">{activeResult.stats.winningTrades}W</span>
+                <span className="text-white/40">/</span>
+                <span className="text-red-400">{activeResult.stats.losingTrades}L</span>
+                {activeResult.stats.indeterminateTrades > 0 && (
+                  <>
+                    <span className="text-white/40">/</span>
+                    <span className="text-orange-400">{activeResult.stats.indeterminateTrades}?</span>
+                  </>
+                )}
               </div>
             </div>
             <div className="bg-slate-700/30 rounded p-2">

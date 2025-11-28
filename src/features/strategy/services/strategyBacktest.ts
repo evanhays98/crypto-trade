@@ -5,6 +5,7 @@ import {
   StrategyCondition,
   Trade,
   TradeSignal,
+  TradeStatus,
   BacktestResult,
   BacktestStats,
   StrategyIndicatorConfig,
@@ -178,58 +179,119 @@ const checkEntryConditions = (
     .every(condition => evaluateCondition(condition, ohlcData, indicatorResults, index));
 };
 
+interface ExitCheckResult {
+  shouldExit: boolean;
+  reason: Trade['exitReason'];
+  exitPrice: number;
+  isIndeterminate: boolean;
+}
+
 const checkExitConditions = (
   trade: Trade,
   strategy: Strategy,
   ohlcData: OHLCPoint[],
   currentIndex: number
-): { shouldExit: boolean; reason: Trade['exitReason']; exitPrice: number } => {
+): ExitCheckResult => {
   const currentOhlc = ohlcData[currentIndex];
   const entryPrice = trade.entryPrice;
   
-  // Calculate current PnL based on direction
-  const currentPnl = strategy.direction === 'long'
-    ? ((currentOhlc.close - entryPrice) / entryPrice) * 100
-    : ((entryPrice - currentOhlc.close) / entryPrice) * 100;
+  // Get TP and SL values
+  const tpCondition = strategy.exitConditions.find(e => e.type === 'take_profit');
+  const slCondition = strategy.exitConditions.find(e => e.type === 'stop_loss');
+  const tsCondition = strategy.exitConditions.find(e => e.type === 'trailing_stop');
   
-  // Check each exit condition
-  for (const exit of strategy.exitConditions) {
-    switch (exit.type) {
-      case 'take_profit': {
-        if (exit.value && currentPnl >= exit.value) {
-          return { shouldExit: true, reason: 'take_profit', exitPrice: currentOhlc.close };
-        }
-        break;
+  // Calculate TP and SL price levels
+  let tpPrice: number | null = null;
+  let slPrice: number | null = null;
+  
+  if (tpCondition?.value) {
+    if (strategy.direction === 'long') {
+      tpPrice = entryPrice * (1 + tpCondition.value / 100);
+    } else {
+      tpPrice = entryPrice * (1 - tpCondition.value / 100);
+    }
+  }
+  
+  if (slCondition?.value) {
+    if (strategy.direction === 'long') {
+      slPrice = entryPrice * (1 - slCondition.value / 100);
+    } else {
+      slPrice = entryPrice * (1 + slCondition.value / 100);
+    }
+  }
+  
+  // Check if both TP and SL are hit on the same candle (indeterminate)
+  let tpHit = false;
+  let slHit = false;
+  
+  if (strategy.direction === 'long') {
+    if (tpPrice !== null && currentOhlc.high >= tpPrice) tpHit = true;
+    if (slPrice !== null && currentOhlc.low <= slPrice) slHit = true;
+  } else {
+    if (tpPrice !== null && currentOhlc.low <= tpPrice) tpHit = true;
+    if (slPrice !== null && currentOhlc.high >= slPrice) slHit = true;
+  }
+  
+  // If both TP and SL are hit on the same candle, it's indeterminate
+  if (tpHit && slHit) {
+    return {
+      shouldExit: true,
+      reason: 'indeterminate',
+      exitPrice: currentOhlc.close, // We don't know the actual exit price
+      isIndeterminate: true,
+    };
+  }
+  
+  // Check TP hit
+  if (tpHit && tpPrice !== null) {
+    return {
+      shouldExit: true,
+      reason: 'take_profit',
+      exitPrice: tpPrice,
+      isIndeterminate: false,
+    };
+  }
+  
+  // Check SL hit
+  if (slHit && slPrice !== null) {
+    return {
+      shouldExit: true,
+      reason: 'stop_loss',
+      exitPrice: slPrice,
+      isIndeterminate: false,
+    };
+  }
+  
+  // Check trailing stop
+  if (tsCondition?.value) {
+    const pricesSinceEntry = ohlcData.slice(trade.entryIndex, currentIndex + 1);
+    
+    if (strategy.direction === 'long') {
+      const maxHigh = Math.max(...pricesSinceEntry.map(p => p.high));
+      const trailingStopPrice = maxHigh * (1 - tsCondition.value / 100);
+      if (currentOhlc.low <= trailingStopPrice) {
+        return {
+          shouldExit: true,
+          reason: 'trailing_stop',
+          exitPrice: trailingStopPrice,
+          isIndeterminate: false,
+        };
       }
-      case 'stop_loss': {
-        if (exit.value && currentPnl <= -exit.value) {
-          return { shouldExit: true, reason: 'stop_loss', exitPrice: currentOhlc.close };
-        }
-        break;
-      }
-      case 'trailing_stop': {
-        // Find max/min price since entry
-        const pricesSinceEntry = ohlcData.slice(trade.entryIndex, currentIndex + 1);
-        
-        if (strategy.direction === 'long') {
-          const maxHigh = Math.max(...pricesSinceEntry.map(p => p.high));
-          const trailingPnl = ((currentOhlc.close - maxHigh) / maxHigh) * 100;
-          if (exit.value && trailingPnl <= -exit.value) {
-            return { shouldExit: true, reason: 'trailing_stop', exitPrice: currentOhlc.close };
-          }
-        } else {
-          const minLow = Math.min(...pricesSinceEntry.map(p => p.low));
-          const trailingPnl = ((minLow - currentOhlc.close) / minLow) * 100;
-          if (exit.value && trailingPnl <= -exit.value) {
-            return { shouldExit: true, reason: 'trailing_stop', exitPrice: currentOhlc.close };
-          }
-        }
-        break;
+    } else {
+      const minLow = Math.min(...pricesSinceEntry.map(p => p.low));
+      const trailingStopPrice = minLow * (1 + tsCondition.value / 100);
+      if (currentOhlc.high >= trailingStopPrice) {
+        return {
+          shouldExit: true,
+          reason: 'trailing_stop',
+          exitPrice: trailingStopPrice,
+          isIndeterminate: false,
+        };
       }
     }
   }
   
-  return { shouldExit: false, reason: undefined, exitPrice: currentOhlc.close };
+  return { shouldExit: false, reason: undefined, exitPrice: currentOhlc.close, isIndeterminate: false };
 };
 
 // ============= Main Backtest Function =============
@@ -279,15 +341,20 @@ export const runBacktest = (
           ? ((exitCheck.exitPrice - openTrade.entryPrice) / openTrade.entryPrice) * 100
           : ((openTrade.entryPrice - exitCheck.exitPrice) / openTrade.entryPrice) * 100;
         
+        // Determine trade status - indeterminate if both TP and SL could be hit on same candle
+        const tradeStatus: TradeStatus = exitCheck.isIndeterminate
+          ? 'indeterminate'
+          : pnlPercent >= 0 ? 'closed_profit' : 'closed_loss';
+        
         const closedTrade: Trade = {
           ...openTrade,
           exitIndex: index,
           exitTimestamp: ohlc.timestamp,
           exitPrice: exitCheck.exitPrice,
           exitReason: exitCheck.reason,
-          pnlPercent,
-          pnlAbsolute: exitCheck.exitPrice - openTrade.entryPrice,
-          status: pnlPercent >= 0 ? 'closed_profit' : 'closed_loss',
+          pnlPercent: exitCheck.isIndeterminate ? undefined : pnlPercent,
+          pnlAbsolute: exitCheck.isIndeterminate ? undefined : exitCheck.exitPrice - openTrade.entryPrice,
+          status: tradeStatus,
         };
         
         trades.push(closedTrade);
@@ -376,6 +443,7 @@ const calculateStats = (trades: Trade[]): BacktestStats => {
       totalTrades: 0,
       winningTrades: 0,
       losingTrades: 0,
+      indeterminateTrades: 0,
       winRate: 0,
       totalPnlPercent: 0,
       averagePnlPercent: 0,
@@ -384,33 +452,44 @@ const calculateStats = (trades: Trade[]): BacktestStats => {
     };
   }
   
-  const winningTrades = trades.filter(t => (t.pnlPercent ?? 0) > 0);
-  const losingTrades = trades.filter(t => (t.pnlPercent ?? 0) < 0);
+  // Separate indeterminate trades from determinable trades
+  const indeterminateTrades = trades.filter(t => t.status === 'indeterminate');
+  const determinableTrades = trades.filter(t => t.status !== 'indeterminate');
+  
+  const winningTrades = determinableTrades.filter(t => (t.pnlPercent ?? 0) > 0);
+  const losingTrades = determinableTrades.filter(t => (t.pnlPercent ?? 0) < 0);
   
   const grossProfit = winningTrades.reduce((sum, t) => sum + (t.pnlPercent ?? 0), 0);
   const grossLoss = Math.abs(losingTrades.reduce((sum, t) => sum + (t.pnlPercent ?? 0), 0));
   
-  const totalPnl = trades.reduce((sum, t) => sum + (t.pnlPercent ?? 0), 0);
+  // Only count PnL from determinable trades
+  const totalPnl = determinableTrades.reduce((sum, t) => sum + (t.pnlPercent ?? 0), 0);
   
-  // Calculate max drawdown
+  // Calculate max drawdown (only from determinable trades)
   let peak = 100;
   let maxDrawdown = 0;
   let equity = 100;
   
-  trades.forEach(trade => {
+  determinableTrades.forEach(trade => {
     equity = equity * (1 + (trade.pnlPercent ?? 0) / 100);
     if (equity > peak) peak = equity;
     const drawdown = ((peak - equity) / peak) * 100;
     if (drawdown > maxDrawdown) maxDrawdown = drawdown;
   });
   
+  // Win rate calculated only from determinable trades
+  const winRate = determinableTrades.length > 0 
+    ? (winningTrades.length / determinableTrades.length) * 100 
+    : 0;
+  
   return {
     totalTrades: trades.length,
     winningTrades: winningTrades.length,
     losingTrades: losingTrades.length,
-    winRate: (winningTrades.length / trades.length) * 100,
+    indeterminateTrades: indeterminateTrades.length,
+    winRate,
     totalPnlPercent: totalPnl,
-    averagePnlPercent: totalPnl / trades.length,
+    averagePnlPercent: determinableTrades.length > 0 ? totalPnl / determinableTrades.length : 0,
     maxDrawdownPercent: maxDrawdown,
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0,
   };

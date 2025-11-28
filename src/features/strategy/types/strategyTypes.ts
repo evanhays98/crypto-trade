@@ -63,7 +63,7 @@ export interface Strategy {
 
 // ============= Trade Types =============
 
-export type TradeStatus = 'open' | 'closed_profit' | 'closed_loss';
+export type TradeStatus = 'open' | 'closed_profit' | 'closed_loss' | 'indeterminate';
 
 export interface Trade {
   id: string;
@@ -75,7 +75,7 @@ export interface Trade {
   exitIndex?: number;
   exitTimestamp?: number;
   exitPrice?: number;
-  exitReason?: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'signal' | 'end_of_data';
+  exitReason?: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'signal' | 'end_of_data' | 'indeterminate';
   pnlPercent?: number;
   pnlAbsolute?: number;
   status: TradeStatus;
@@ -97,9 +97,10 @@ export interface BacktestStats {
   totalTrades: number;
   winningTrades: number;
   losingTrades: number;
-  winRate: number;
-  totalPnlPercent: number;
-  averagePnlPercent: number;
+  indeterminateTrades: number;
+  winRate: number;           // Based only on determinate trades
+  totalPnlPercent: number;   // Based only on determinate trades
+  averagePnlPercent: number; // Based only on determinate trades
   maxDrawdownPercent: number;
   profitFactor: number;  // Gross profit / Gross loss
   sharpeRatio?: number;
