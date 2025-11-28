@@ -3,9 +3,11 @@ import { cn } from '@/shared/utils/cn';
 import { useCryptoStore, useCryptoStoreFn } from '@/features/crypto/store/cryptoStoreHooks';
 import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { useIndicatorStore } from '@/features/crypto/store/indicatorStoreHooks';
+import { useTradingStrategyStore } from '@/features/strategy/store/tradingStrategyStoreHooks';
 import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { calculateIndicator, IndicatorResult, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
+import { TradeSignal } from '@/features/strategy/types/strategyTypes';
 import { IndicatorSelector } from './IndicatorSelector';
 import { Loader } from '@/shared/components/Loader';
 import { BiHistory, BiZoomIn, BiZoomOut, BiReset } from 'react-icons/bi';
@@ -63,6 +65,7 @@ const drawCandlestickChart = (
   viewState: ChartViewState,
   crosshair: { x: number; y: number } | null,
   indicatorResults: IndicatorResult[],
+  tradeSignals: TradeSignal[],
 ) => {
   // Check if we have non-overlay indicators (RSI, MACD)
   const overlayIndicators = indicatorResults.filter((r) => r.isOverlay && r.config.visible);
@@ -249,6 +252,62 @@ const drawCandlestickChart = (
 
     ctx.fillStyle = color;
     ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+  });
+
+  // Draw trade signals (buy/sell markers)
+  const visibleSignals = tradeSignals.filter(
+    (signal) => signal.index >= visibleStartIndex && signal.index <= visibleEndIndex
+  );
+  
+  visibleSignals.forEach((signal) => {
+    const x = getX(signal.index);
+    const y = getY(signal.price);
+    const isEntry = signal.type.startsWith('entry');
+    const isLong = signal.type.includes('long');
+    
+    ctx.save();
+    
+    // Draw triangle marker
+    const size = Math.max(8, candleWidth * 0.8);
+    ctx.beginPath();
+    
+    if (isEntry) {
+      // Entry: triangle pointing up for long, down for short
+      if (isLong) {
+        // Green triangle pointing up below the candle
+        ctx.moveTo(x, y + size + 5);
+        ctx.lineTo(x - size / 2, y + size * 2 + 5);
+        ctx.lineTo(x + size / 2, y + size * 2 + 5);
+        ctx.fillStyle = '#22c55e';
+      } else {
+        // Red triangle pointing down above the candle
+        ctx.moveTo(x, y - size - 5);
+        ctx.lineTo(x - size / 2, y - size * 2 - 5);
+        ctx.lineTo(x + size / 2, y - size * 2 - 5);
+        ctx.fillStyle = '#ef4444';
+      }
+    } else {
+      // Exit: square/circle marker
+      if (isLong) {
+        // Exit long: red marker above candle
+        ctx.arc(x, y - size - 5, size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+      } else {
+        // Exit short: green marker below candle
+        ctx.arc(x, y + size + 5, size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#22c55e';
+      }
+    }
+    
+    ctx.closePath();
+    ctx.fill();
+    
+    // Add border for visibility
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    
+    ctx.restore();
   });
 
   // Draw time labels
@@ -463,6 +522,7 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
   const { selectedCoin, candleInterval } = useCryptoStore();
   const { setCandleInterval } = useCryptoStoreFn();
   const { indicators } = useIndicatorStore();
+  const { backtestResults, strategies } = useTradingStrategyStore();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   
   // Use coin symbol for Binance API
@@ -492,6 +552,19 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     if (ohlcData.length === 0) return [];
     return indicators.map((config) => calculateIndicator(ohlcData, config));
   }, [ohlcData, indicators]);
+
+  // Collect all trade signals from enabled strategies
+  const tradeSignals = useMemo(() => {
+    const allSignals: TradeSignal[] = [];
+    strategies.forEach((strategy) => {
+      if (!strategy.enabled) return;
+      const result = backtestResults.get(strategy.id);
+      if (result) {
+        allSignals.push(...result.signals);
+      }
+    });
+    return allSignals.sort((a, b) => a.timestamp - b.timestamp);
+  }, [strategies, backtestResults]);
 
   // Initialize view to show latest candles when data changes
   useEffect(() => {
@@ -694,7 +767,7 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     setDragStart(null);
   }, []);
 
-  const handleWheel = useCallback((e: React.WheelEvent) => {
+  const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     
     if (e.ctrlKey || e.metaKey) {
@@ -707,6 +780,17 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
       handlePan(deltaCandles);
     }
   }, [handleZoom, handlePan, viewState.candleWidth]);
+
+  // Attach wheel event listener with passive: false to allow preventDefault
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [handleWheel]);
 
   // Get stats for visible data
   const { priceChange, priceChangePercent, currentPrice } = useMemo(() => {
@@ -740,8 +824,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
 
-    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair, indicatorResults);
-  }, [ohlcData, candleInterval, hasData, viewState, crosshair, indicatorResults]);
+    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair, indicatorResults, tradeSignals);
+  }, [ohlcData, candleInterval, hasData, viewState, crosshair, indicatorResults, tradeSignals]);
 
   if (!selectedCoin) {
     return (
@@ -852,7 +936,6 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseLeave}
-          onWheel={handleWheel}
         >
           {isLoading ? (
             <div className="absolute inset-0 flex items-center justify-center">

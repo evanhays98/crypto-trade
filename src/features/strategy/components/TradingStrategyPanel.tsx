@@ -1,0 +1,610 @@
+import React, { useState, useCallback, useMemo } from 'react';
+import { cn } from '@/shared/utils/cn';
+import {
+  useTradingStrategyStore,
+  useTradingStrategyStoreFn,
+} from '@/features/strategy/store/tradingStrategyStoreHooks';
+import { useCryptoStore } from '@/features/crypto/store/cryptoStoreHooks';
+import { useOHLCQuery } from '@/features/crypto/hooks/useCryptoQueries';
+import { INDICATOR_DEFAULTS, IndicatorType } from '@/features/crypto/services/indicators';
+import { runBacktest } from '@/features/strategy/services/strategyBacktest';
+import {
+  Strategy,
+  StrategyCondition,
+  ConditionOperator,
+  BacktestResult,
+  Trade,
+} from '@/features/strategy/types/strategyTypes';
+import { 
+  BiPlus, 
+  BiTrash, 
+  BiPlay,
+  BiTrendingUp,
+  BiTrendingDown,
+  BiChevronDown,
+  BiChevronUp,
+  BiX,
+  BiCog,
+} from 'react-icons/bi';
+
+// ============= Indicator List =============
+
+const INDICATOR_LIST: { type: IndicatorType; label: string }[] = [
+  { type: 'sma', label: 'SMA' },
+  { type: 'ema', label: 'EMA' },
+  { type: 'bollinger', label: 'Bollinger' },
+  { type: 'supertrend', label: 'Supertrend' },
+  { type: 'rsi', label: 'RSI' },
+  { type: 'macd', label: 'MACD' },
+];
+
+// ============= Condition Editor =============
+
+const OPERATORS: { value: ConditionOperator; label: string }[] = [
+  { value: 'crosses_above', label: 'Crosses Above' },
+  { value: 'crosses_below', label: 'Crosses Below' },
+  { value: 'greater_than', label: '>' },
+  { value: 'less_than', label: '<' },
+];
+
+interface ConditionEditorProps {
+  condition: StrategyCondition;
+  strategyId: string;
+}
+
+const ConditionEditor: React.FC<ConditionEditorProps> = ({ condition, strategyId }) => {
+  const [showSourceSettings, setShowSourceSettings] = useState(false);
+  const [showTargetSettings, setShowTargetSettings] = useState(false);
+  
+  const {
+    updateConditionSource,
+    updateConditionOperator,
+    updateConditionTarget,
+    removeEntryCondition,
+    toggleCondition,
+    updateSourceIndicatorType,
+    updateSourceIndicatorParams,
+    updateTargetIndicatorType,
+    updateTargetIndicatorParams,
+  } = useTradingStrategyStoreFn();
+
+  const sourceIndicator = condition.source.indicator;
+  const targetIndicator = condition.target.indicator;
+
+  return (
+    <div className={cn(
+      'bg-slate-700/30 rounded-lg p-2 space-y-2',
+      !condition.enabled && 'opacity-50'
+    )}>
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => toggleCondition(strategyId, condition.id)}
+          className={cn(
+            'text-[10px] px-1.5 py-0.5 rounded',
+            condition.enabled ? 'bg-green-500/20 text-green-400' : 'bg-slate-600 text-white/40'
+          )}
+        >
+          {condition.enabled ? 'ON' : 'OFF'}
+        </button>
+        <button
+          type="button"
+          onClick={() => removeEntryCondition(strategyId, condition.id)}
+          className="p-1 text-white/40 hover:text-red-400 transition-colors"
+        >
+          <BiX size={14} />
+        </button>
+      </div>
+
+      {/* Source selector */}
+      <div className="space-y-1">
+        <label className="text-[10px] text-white/40">Source</label>
+        <div className="flex gap-1">
+          <select
+            value={condition.source.type === 'indicator' ? `indicator:${sourceIndicator?.type ?? 'sma'}` : condition.source.type}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value.startsWith('indicator:')) {
+                const indicatorType = value.replace('indicator:', '') as IndicatorType;
+                const defaults = INDICATOR_DEFAULTS[indicatorType];
+                updateConditionSource(strategyId, condition.id, 'indicator', {
+                  type: indicatorType,
+                  params: { ...defaults.params },
+                  field: 'value',
+                }, 'value');
+              } else {
+                updateConditionSource(strategyId, condition.id, value as StrategyCondition['source']['type']);
+              }
+            }}
+            className="flex-1 px-2 py-1 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+          >
+            <option value="price_close">Price (Close)</option>
+            <option value="price_open">Price (Open)</option>
+            <option value="price_high">Price (High)</option>
+            <option value="price_low">Price (Low)</option>
+            <optgroup label="Indicators">
+              {INDICATOR_LIST.map((ind) => (
+                <option key={ind.type} value={`indicator:${ind.type}`}>
+                  {ind.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          
+          {condition.source.type === 'indicator' && sourceIndicator && (
+            <button
+              type="button"
+              onClick={() => setShowSourceSettings(!showSourceSettings)}
+              className={cn(
+                'p-1 rounded transition-colors',
+                showSourceSettings ? 'bg-blue-500/20 text-blue-400' : 'text-white/40 hover:text-white'
+              )}
+            >
+              <BiCog size={14} />
+            </button>
+          )}
+        </div>
+        
+        {/* Source indicator params */}
+        {showSourceSettings && sourceIndicator && (
+          <div className="mt-1 p-2 bg-slate-600/30 rounded space-y-1">
+            {Object.entries(sourceIndicator.params).map(([key, value]) => (
+              <div key={key} className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
+                <input
+                  type="number"
+                  value={value}
+                  onChange={(e) => updateSourceIndicatorParams(strategyId, condition.id, { [key]: Number(e.target.value) })}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                  min={1}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Operator selector */}
+      <div className="space-y-1">
+        <label className="text-[10px] text-white/40">Condition</label>
+        <select
+          value={condition.operator}
+          onChange={(e) => updateConditionOperator(strategyId, condition.id, e.target.value as ConditionOperator)}
+          className="w-full px-2 py-1 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+        >
+          {OPERATORS.map((op) => (
+            <option key={op.value} value={op.value}>{op.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Target selector */}
+      <div className="space-y-1">
+        <label className="text-[10px] text-white/40">Target</label>
+        <div className="flex gap-1">
+          <select
+            value={condition.target.type === 'indicator' ? `indicator:${targetIndicator?.type ?? 'sma'}` : condition.target.type}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === 'value') {
+                updateConditionTarget(strategyId, condition.id, 'value', 0);
+              } else if (value === 'price') {
+                updateConditionTarget(strategyId, condition.id, 'price', undefined, undefined, 'close');
+              } else if (value.startsWith('indicator:')) {
+                const indicatorType = value.replace('indicator:', '') as IndicatorType;
+                const defaults = INDICATOR_DEFAULTS[indicatorType];
+                updateConditionTarget(strategyId, condition.id, 'indicator', undefined, {
+                  type: indicatorType,
+                  params: { ...defaults.params },
+                  field: 'value',
+                });
+              }
+            }}
+            className="flex-1 px-2 py-1 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+          >
+            <option value="value">Fixed Value</option>
+            <option value="price">Price</option>
+            <optgroup label="Indicators">
+              {INDICATOR_LIST.map((ind) => (
+                <option key={ind.type} value={`indicator:${ind.type}`}>
+                  {ind.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+
+          {condition.target.type === 'value' && (
+            <input
+              type="number"
+              value={condition.target.value ?? 0}
+              onChange={(e) => updateConditionTarget(strategyId, condition.id, 'value', Number(e.target.value))}
+              className="w-20 px-2 py-1 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+            />
+          )}
+
+          {condition.target.type === 'price' && (
+            <select
+              value={condition.target.priceField ?? 'close'}
+              onChange={(e) => updateConditionTarget(strategyId, condition.id, 'price', undefined, undefined, e.target.value as 'close' | 'open' | 'high' | 'low')}
+              className="w-20 px-2 py-1 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+            >
+              <option value="close">Close</option>
+              <option value="open">Open</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+          )}
+
+          {condition.target.type === 'indicator' && targetIndicator && (
+            <button
+              type="button"
+              onClick={() => setShowTargetSettings(!showTargetSettings)}
+              className={cn(
+                'p-1 rounded transition-colors',
+                showTargetSettings ? 'bg-blue-500/20 text-blue-400' : 'text-white/40 hover:text-white'
+              )}
+            >
+              <BiCog size={14} />
+            </button>
+          )}
+        </div>
+        
+        {/* Target indicator params */}
+        {showTargetSettings && targetIndicator && (
+          <div className="mt-1 p-2 bg-slate-600/30 rounded space-y-1">
+            {Object.entries(targetIndicator.params).map(([key, value]) => (
+              <div key={key} className="flex items-center gap-2">
+                <label className="text-[10px] text-white/50 w-12 capitalize">{key}</label>
+                <input
+                  type="number"
+                  value={value}
+                  onChange={(e) => updateTargetIndicatorParams(strategyId, condition.id, { [key]: Number(e.target.value) })}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                  min={1}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============= Strategy Card =============
+
+interface StrategyCardProps {
+  strategy: Strategy;
+  result?: BacktestResult;
+  isActive: boolean;
+  onSelect: () => void;
+  onDelete: () => void;
+  onRunBacktest: () => void;
+}
+
+const StrategyCard: React.FC<StrategyCardProps> = ({
+  strategy,
+  result,
+  isActive,
+  onSelect,
+  onDelete,
+  onRunBacktest,
+}) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const { addEntryCondition, updateExitCondition, updateStrategyName } = useTradingStrategyStoreFn();
+
+  const stats = result?.stats;
+
+  return (
+    <div
+      className={cn(
+        'rounded-lg border transition-colors',
+        isActive
+          ? 'border-blue-500/50 bg-blue-500/10'
+          : 'border-white/10 bg-slate-700/30 hover:bg-slate-700/50'
+      )}
+    >
+      {/* Header */}
+      <div
+        className="flex items-center gap-2 p-2 cursor-pointer"
+        onClick={onSelect}
+      >
+        <div className={cn(
+          'p-1.5 rounded',
+          strategy.direction === 'long' ? 'bg-green-500/20' : 'bg-red-500/20'
+        )}>
+          {strategy.direction === 'long' 
+            ? <BiTrendingUp className="text-green-400" size={16} />
+            : <BiTrendingDown className="text-red-400" size={16} />
+          }
+        </div>
+        
+        <div className="flex-1 min-w-0">
+          <input
+            type="text"
+            value={strategy.name}
+            onChange={(e) => updateStrategyName(strategy.id, e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-transparent text-xs font-medium text-white outline-none focus:bg-slate-600/50 rounded px-1"
+          />
+          {stats && (
+            <div className="flex items-center gap-2 text-[10px] text-white/40">
+              <span className={stats.totalPnlPercent >= 0 ? 'text-green-400' : 'text-red-400'}>
+                {stats.totalPnlPercent >= 0 ? '+' : ''}{stats.totalPnlPercent.toFixed(2)}%
+              </span>
+              <span>{stats.totalTrades} trades</span>
+              <span>{stats.winRate.toFixed(0)}% win</span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}
+          className="p-1 text-white/40 hover:text-white"
+        >
+          {isExpanded ? <BiChevronUp size={16} /> : <BiChevronDown size={16} />}
+        </button>
+      </div>
+
+      {/* Expanded content */}
+      {isExpanded && (
+        <div className="px-2 pb-2 space-y-3 border-t border-white/5 pt-2">
+          {/* Entry conditions */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] font-medium text-white/60 uppercase">Entry Conditions</span>
+              <button
+                type="button"
+                onClick={() => addEntryCondition(strategy.id)}
+                className="p-0.5 text-white/40 hover:text-white hover:bg-white/10 rounded"
+              >
+                <BiPlus size={14} />
+              </button>
+            </div>
+            
+            {strategy.entryConditions.length === 0 ? (
+              <p className="text-[10px] text-white/30 text-center py-2">No conditions. Click + to add.</p>
+            ) : (
+              <div className="space-y-1">
+                {strategy.entryConditions.map((condition) => (
+                  <ConditionEditor key={condition.id} condition={condition} strategyId={strategy.id} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Exit conditions */}
+          <div>
+            <span className="text-[10px] font-medium text-white/60 uppercase">Exit Conditions</span>
+            <div className="mt-1 space-y-1">
+              {/* Take Profit */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-white/40 w-16">Take Profit</span>
+                <input
+                  type="number"
+                  value={strategy.exitConditions.find(e => e.type === 'take_profit')?.value ?? 5}
+                  onChange={(e) => updateExitCondition(strategy.id, 'take_profit', Number(e.target.value))}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                  step="0.5"
+                />
+                <span className="text-[10px] text-white/40">%</span>
+              </div>
+              
+              {/* Stop Loss */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-white/40 w-16">Stop Loss</span>
+                <input
+                  type="number"
+                  value={strategy.exitConditions.find(e => e.type === 'stop_loss')?.value ?? 2}
+                  onChange={(e) => updateExitCondition(strategy.id, 'stop_loss', Number(e.target.value))}
+                  className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 outline-none"
+                  step="0.5"
+                />
+                <span className="text-[10px] text-white/40">%</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onRunBacktest}
+              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium bg-blue-500 hover:bg-blue-600 text-white rounded transition-colors"
+            >
+              <BiPlay size={14} />
+              Run Backtest
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="p-1.5 text-white/40 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
+            >
+              <BiTrash size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============= Trade List =============
+
+interface TradeListProps {
+  trades: Trade[];
+}
+
+const TradeList: React.FC<TradeListProps> = ({ trades }) => {
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  return (
+    <div className="space-y-1 max-h-48 overflow-y-auto">
+      {trades.map((trade) => (
+        <div
+          key={trade.id}
+          className={cn(
+            'flex items-center gap-2 px-2 py-1.5 rounded text-[10px]',
+            trade.status === 'closed_profit' ? 'bg-green-500/10' : 'bg-red-500/10'
+          )}
+        >
+          <span className={cn(
+            'font-medium',
+            trade.direction === 'long' ? 'text-green-400' : 'text-red-400'
+          )}>
+            {trade.direction.toUpperCase()}
+          </span>
+          <span className="text-white/40">{formatDate(trade.entryTimestamp)}</span>
+          <span className="text-white/60">${trade.entryPrice.toFixed(2)}</span>
+          <span className="text-white/40">→</span>
+          <span className="text-white/60">${trade.exitPrice?.toFixed(2)}</span>
+          <span className={cn(
+            'ml-auto font-medium',
+            (trade.pnlPercent ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'
+          )}>
+            {(trade.pnlPercent ?? 0) >= 0 ? '+' : ''}{trade.pnlPercent?.toFixed(2)}%
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// ============= Main Strategy Panel =============
+
+interface Props {
+  className?: string;
+}
+
+export const TradingStrategyPanel: React.FC<Props> = ({ className }) => {
+  const { strategies, activeStrategyId, backtestResults, isBacktesting } = useTradingStrategyStore();
+  const { createStrategy, deleteStrategy, setActiveStrategy, setBacktestResult, setIsBacktesting } = useTradingStrategyStoreFn();
+  const { selectedCoin, candleInterval } = useCryptoStore();
+  const { data: ohlcData = [] } = useOHLCQuery(selectedCoin?.symbol ?? null, candleInterval);
+
+  const handleCreateStrategy = useCallback((direction: 'long' | 'short') => {
+    createStrategy(`${direction === 'long' ? 'Long' : 'Short'} Strategy`, direction);
+  }, [createStrategy]);
+
+  const handleRunBacktest = useCallback((strategy: Strategy) => {
+    if (ohlcData.length === 0) return;
+    if (strategy.entryConditions.length === 0) return;
+
+    setIsBacktesting(true);
+
+    // Run backtest - indicators are calculated internally based on strategy conditions
+    const result = runBacktest(strategy, ohlcData);
+    setBacktestResult(strategy.id, result);
+
+    setIsBacktesting(false);
+  }, [ohlcData, setBacktestResult, setIsBacktesting]);
+
+  const activeResult = useMemo(() => {
+    if (!activeStrategyId) return undefined;
+    return backtestResults.get(activeStrategyId);
+  }, [activeStrategyId, backtestResults]);
+
+  return (
+    <div className={cn('flex flex-col h-full', className)}>
+      {/* Header */}
+      <div className="flex-shrink-0 flex items-center justify-between mb-3">
+        <h3 className="text-sm font-medium text-white">Strategies</h3>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => handleCreateStrategy('long')}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded transition-colors"
+          >
+            <BiTrendingUp size={12} />
+            Long
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCreateStrategy('short')}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded transition-colors"
+          >
+            <BiTrendingDown size={12} />
+            Short
+          </button>
+        </div>
+      </div>
+
+      {/* Strategy list */}
+      <div className="flex-1 overflow-y-auto space-y-2 mb-3">
+        {strategies.length === 0 ? (
+          <div className="text-center py-8">
+            <p className="text-xs text-white/40 mb-2">No strategies yet</p>
+            <p className="text-[10px] text-white/30">Create a Long or Short strategy to get started</p>
+          </div>
+        ) : (
+          strategies.map((strategy) => (
+            <StrategyCard
+              key={strategy.id}
+              strategy={strategy}
+              result={backtestResults.get(strategy.id)}
+              isActive={strategy.id === activeStrategyId}
+              onSelect={() => setActiveStrategy(strategy.id)}
+              onDelete={() => deleteStrategy(strategy.id)}
+              onRunBacktest={() => handleRunBacktest(strategy)}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Results section */}
+      {activeResult && (
+        <div className="flex-shrink-0 border-t border-white/10 pt-3">
+          <h4 className="text-xs font-medium text-white/60 mb-2">Backtest Results</h4>
+          
+          {/* Stats grid */}
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <div className="bg-slate-700/30 rounded p-2">
+              <div className="text-[10px] text-white/40">Total PnL</div>
+              <div className={cn(
+                'text-sm font-medium',
+                activeResult.stats.totalPnlPercent >= 0 ? 'text-green-400' : 'text-red-400'
+              )}>
+                {activeResult.stats.totalPnlPercent >= 0 ? '+' : ''}{activeResult.stats.totalPnlPercent.toFixed(2)}%
+              </div>
+            </div>
+            <div className="bg-slate-700/30 rounded p-2">
+              <div className="text-[10px] text-white/40">Win Rate</div>
+              <div className="text-sm font-medium text-white">{activeResult.stats.winRate.toFixed(1)}%</div>
+            </div>
+            <div className="bg-slate-700/30 rounded p-2">
+              <div className="text-[10px] text-white/40">Trades</div>
+              <div className="text-sm font-medium text-white">
+                {activeResult.stats.winningTrades}W / {activeResult.stats.losingTrades}L
+              </div>
+            </div>
+            <div className="bg-slate-700/30 rounded p-2">
+              <div className="text-[10px] text-white/40">Max Drawdown</div>
+              <div className="text-sm font-medium text-red-400">-{activeResult.stats.maxDrawdownPercent.toFixed(2)}%</div>
+            </div>
+          </div>
+
+          {/* Trade list */}
+          <div>
+            <h5 className="text-[10px] font-medium text-white/40 mb-1">Recent Trades</h5>
+            <TradeList trades={activeResult.trades.slice(-10).reverse()} />
+          </div>
+        </div>
+      )}
+
+      {/* Loading state */}
+      {isBacktesting && (
+        <div className="absolute inset-0 bg-slate-900/50 flex items-center justify-center">
+          <div className="text-xs text-white/60">Running backtest...</div>
+        </div>
+      )}
+    </div>
+  );
+};

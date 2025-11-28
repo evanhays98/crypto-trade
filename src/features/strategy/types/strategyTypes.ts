@@ -1,0 +1,114 @@
+import { IndicatorType } from '@/features/crypto/services/indicators';
+
+// ============= Condition Types =============
+
+export type ConditionOperator = 
+  | 'crosses_above'    // Indicator crosses above value/indicator
+  | 'crosses_below'    // Indicator crosses below value/indicator
+  | 'greater_than'     // Indicator > value/indicator
+  | 'less_than'        // Indicator < value/indicator
+  | 'equals';          // Indicator equals value (with tolerance)
+
+export type ConditionSource = 
+  | 'price_close'
+  | 'price_open'
+  | 'price_high'
+  | 'price_low'
+  | 'indicator';
+
+// Inline indicator config for strategy conditions (doesn't need to be on chart)
+export interface StrategyIndicatorConfig {
+  type: IndicatorType;
+  params: Record<string, number>;
+  field?: 'value' | 'upper' | 'lower' | 'signal' | 'histogram';
+}
+
+export interface ConditionTarget {
+  type: 'value' | 'indicator' | 'price';
+  value?: number;           // For fixed value comparison
+  indicator?: StrategyIndicatorConfig;  // For indicator comparison
+  priceField?: 'close' | 'open' | 'high' | 'low';
+}
+
+export interface StrategyCondition {
+  id: string;
+  source: {
+    type: ConditionSource;
+    indicator?: StrategyIndicatorConfig;  // Inline indicator config
+    indicatorField?: 'value' | 'upper' | 'lower' | 'signal' | 'histogram' | 'direction';
+  };
+  operator: ConditionOperator;
+  target: ConditionTarget;
+  enabled: boolean;
+}
+
+// ============= Strategy Types =============
+
+export type StrategyDirection = 'long' | 'short';
+
+export interface ExitCondition {
+  type: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'indicator_signal';
+  value?: number;           // Percentage for TP/SL/trailing
+  conditionId?: string;     // For indicator-based exit
+}
+
+export interface Strategy {
+  id: string;
+  name: string;
+  direction: StrategyDirection;
+  entryConditions: StrategyCondition[];  // All conditions must be true (AND)
+  exitConditions: ExitCondition[];
+  enabled: boolean;
+}
+
+// ============= Trade Types =============
+
+export type TradeStatus = 'open' | 'closed_profit' | 'closed_loss';
+
+export interface Trade {
+  id: string;
+  strategyId: string;
+  direction: StrategyDirection;
+  entryIndex: number;
+  entryTimestamp: number;
+  entryPrice: number;
+  exitIndex?: number;
+  exitTimestamp?: number;
+  exitPrice?: number;
+  exitReason?: 'take_profit' | 'stop_loss' | 'trailing_stop' | 'signal' | 'end_of_data';
+  pnlPercent?: number;
+  pnlAbsolute?: number;
+  status: TradeStatus;
+}
+
+// ============= Signal Types (for chart display) =============
+
+export interface TradeSignal {
+  index: number;
+  timestamp: number;
+  price: number;
+  type: 'entry_long' | 'entry_short' | 'exit_long' | 'exit_short';
+  strategyName: string;
+}
+
+// ============= Backtest Results =============
+
+export interface BacktestStats {
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  winRate: number;
+  totalPnlPercent: number;
+  averagePnlPercent: number;
+  maxDrawdownPercent: number;
+  profitFactor: number;  // Gross profit / Gross loss
+  sharpeRatio?: number;
+}
+
+export interface BacktestResult {
+  strategyId: string;
+  trades: Trade[];
+  signals: TradeSignal[];
+  stats: BacktestStats;
+  equityCurve: { timestamp: number; equity: number }[];
+}

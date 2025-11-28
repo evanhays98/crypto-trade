@@ -6,5 +6,5 @@ export const storesName = {
   Crypto: 'Crypto',
   Strategy: 'Strategy',
   IndicatorStore: 'IndicatorStore',
+  TradingStrategy: 'TradingStrategy',
 };
-
