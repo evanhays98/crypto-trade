@@ -392,24 +392,30 @@ const patternsToConditions = (patterns: string[]): AnalysisCondition[] => {
     const p = pattern.toLowerCase();
     
     // RSI conditions
-    if (p.includes('rsi > 70') || p === 'overbought') {
+    if (p.includes('rsi > 70') || p === 'overbought' || p.includes('rsi7 > 80')) {
       return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 70, description: 'RSI > 70' };
     }
-    if (p.includes('rsi 60-70') || p.includes('rsi > 60')) {
+    if (p.includes('rsi 60-70') || p.includes('rsi > 60') || p.includes('rsi high')) {
       return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 60, description: 'RSI > 60' };
     }
-    if (p.includes('rsi < 30') || p === 'oversold') {
+    if (p.includes('rsi < 30') || p === 'oversold' || p.includes('rsi7 < 20')) {
       return { source: 'RSI', operator: 'lessThan', target: 'value', targetValue: 30, description: 'RSI < 30' };
     }
-    if (p.includes('rsi < 50')) {
+    if (p.includes('rsi < 50') || p.includes('rsi bearish')) {
       return { source: 'RSI', operator: 'lessThan', target: 'value', targetValue: 50, description: 'RSI < 50' };
     }
-    if (p.includes('rsi > 50')) {
+    if (p.includes('rsi > 50') || p.includes('rsi bullish')) {
       return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 50, description: 'RSI > 50' };
+    }
+    if (p.includes('rsi 45-55') || p.includes('neutral zone')) {
+      return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 45, description: 'RSI 45-55 (neutral)' };
+    }
+    if (p.includes('rsi21 < 45') || p.includes('lt bearish momentum')) {
+      return { source: 'RSI', operator: 'lessThan', target: 'value', targetValue: 45, description: 'RSI 21 < 45' };
     }
     
     // Price vs EMA
-    if (p.includes('price < ema200') || p.includes('below ema200')) {
+    if (p.includes('price < ema200') || p.includes('below ema200') || p.includes('bear market')) {
       return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 200, description: 'Price < EMA 200' };
     }
     if (p.includes('price < ema50') || p.includes('below ema50')) {
@@ -418,8 +424,17 @@ const patternsToConditions = (patterns: string[]): AnalysisCondition[] => {
     if (p.includes('price < ema100') || p.includes('below ema100')) {
       return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 100, description: 'Price < EMA 100' };
     }
+    if (p.includes('price < ema21') || p.includes('below ema21')) {
+      return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 21, description: 'Price < EMA 21' };
+    }
+    if (p.includes('price < ema8') || p.includes('immediate weakness')) {
+      return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 8, description: 'Price < EMA 8' };
+    }
     if (p.includes('below sma200') || p.includes('price < sma200')) {
       return { source: 'price', operator: 'lessThan', target: 'SMA', targetValue: 200, description: 'Price < SMA 200' };
+    }
+    if (p.includes('below sma50') || p.includes('price < sma50')) {
+      return { source: 'price', operator: 'lessThan', target: 'SMA', targetValue: 50, description: 'Price < SMA 50' };
     }
     if (p.includes('>5% above ema21') || p.includes('overextended')) {
       return { source: 'price', operator: 'greaterThan', target: 'EMA', targetValue: 21, description: 'Price far above EMA 21' };
@@ -427,28 +442,64 @@ const patternsToConditions = (patterns: string[]): AnalysisCondition[] => {
     if (p.includes('>5% above ema50')) {
       return { source: 'price', operator: 'greaterThan', target: 'EMA', targetValue: 50, description: 'Price far above EMA 50' };
     }
+    if (p.includes('>5% above ema8')) {
+      return { source: 'price', operator: 'greaterThan', target: 'EMA', targetValue: 8, description: 'Price far above EMA 8' };
+    }
+    if (p.includes('at ema200 resistance') || p.includes('at ema50 resistance')) {
+      return { source: 'price', operator: 'crossesAbove', target: 'EMA', targetValue: 200, description: 'Price at EMA resistance' };
+    }
     
     // EMA crossovers
     if (p.includes('ema8 < ema21') || p.includes('st bearish')) {
       return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 21, description: 'EMA 8 < EMA 21' };
     }
+    if (p.includes('ema13 < ema50') || p.includes('mt bearish')) {
+      return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 50, description: 'EMA 13 < EMA 50' };
+    }
+    if (p.includes('ema21 < ema50')) {
+      return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 50, description: 'EMA 21 < EMA 50' };
+    }
     if (p.includes('ema50 < ema200') || p.includes('death cross')) {
       return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 200, description: 'EMA 50 < EMA 200 (Death Cross)' };
+    }
+    if (p.includes('sma50 < sma200') || p.includes('sma death cross')) {
+      return { source: 'SMA', operator: 'lessThan', target: 'SMA', targetValue: 200, description: 'SMA 50 < SMA 200' };
+    }
+    if (p.includes('bearish ema stack') || p.includes('strong downtrend')) {
+      return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 200, description: 'Bearish EMA stack' };
     }
     
     // MACD
     if (p.includes('macd < signal') || p.includes('macd bearish')) {
       return { source: 'MACD_line', operator: 'lessThan', target: 'MACD_signal', description: 'MACD < Signal' };
     }
-    if (p.includes('negative histogram')) {
+    if (p.includes('negative histogram') || p.includes('macd < 0')) {
       return { source: 'MACD_histogram', operator: 'lessThan', target: 'value', targetValue: 0, description: 'MACD Histogram < 0' };
+    }
+    if (p.includes('histogram declining') || p.includes('momentum fading')) {
+      return { source: 'MACD_histogram', operator: 'lessThan', target: 'value', targetValue: 0, description: 'MACD momentum fading' };
+    }
+    if (p.includes('weakening momentum')) {
+      return { source: 'MACD_histogram', operator: 'lessThan', target: 'value', targetValue: 0, description: 'Weakening momentum' };
     }
     
     // ADX
-    if (p.includes('adx < 25') || p.includes('no trend') || p === 'ranging') {
+    if (p.includes('adx < 25') || p.includes('no trend') || p === 'ranging' || p.includes('choppy')) {
       return { source: 'ADX', operator: 'lessThan', target: 'value', targetValue: 25, description: 'ADX < 25 (Ranging)' };
     }
-    if (p.includes('adx bearish') || p.includes('-di > +di') || p.includes('trending bearish')) {
+    if (p.includes('adx < 20') || p.includes('very choppy')) {
+      return { source: 'ADX', operator: 'lessThan', target: 'value', targetValue: 20, description: 'ADX < 20 (Very Choppy)' };
+    }
+    if (p.includes('adx > 40') || p.includes('strong trend')) {
+      return { source: 'ADX', operator: 'greaterThan', target: 'value', targetValue: 40, description: 'ADX > 40 (Strong Trend)' };
+    }
+    if (p.includes('adx > 30') || p.includes('moderate trend')) {
+      return { source: 'ADX', operator: 'greaterThan', target: 'value', targetValue: 30, description: 'ADX > 30' };
+    }
+    if (p.includes('adx 25-40')) {
+      return { source: 'ADX', operator: 'greaterThan', target: 'value', targetValue: 25, description: 'ADX 25-40' };
+    }
+    if (p.includes('adx bearish') || p.includes('-di > +di') || p.includes('trending bearish') || p.includes('trend against')) {
       return { source: 'ADX', operator: 'lessThan', target: 'value', targetValue: 25, description: 'ADX Bearish Trend' };
     }
     
@@ -456,30 +507,62 @@ const patternsToConditions = (patterns: string[]): AnalysisCondition[] => {
     if (p.includes('volume < 50%') || p.includes('very low') || p.includes('no conviction')) {
       return { source: 'Volume', operator: 'lessThan', target: 'value', targetValue: 0.5, description: 'Volume < 50% avg' };
     }
-    if (p.includes('volume < average') || p.includes('low volume')) {
+    if (p.includes('volume < average') || p.includes('low volume') || p.includes('volume < avg')) {
       return { source: 'Volume', operator: 'lessThan', target: 'value', targetValue: 1, description: 'Volume < Average' };
     }
     if (p.includes('volume > 2x') || p.includes('climax')) {
       return { source: 'Volume', operator: 'greaterThan', target: 'value', targetValue: 2, description: 'Volume > 2x avg' };
     }
-    if (p.includes('volume > 1.5x') || p.includes('high volume')) {
+    if (p.includes('volume > 1.5x') || p.includes('high volume') || p.includes('volume > avg')) {
       return { source: 'Volume', operator: 'greaterThan', target: 'value', targetValue: 1.5, description: 'Volume > 1.5x avg' };
     }
     
     // Bollinger
-    if (p.includes('above upper bb') || p.includes('upper bb')) {
+    if (p.includes('above upper bb') || p.includes('upper bb') || p.includes('above bb upper') || p.includes('above bb')) {
       return { source: 'price', operator: 'greaterThan', target: 'BB_upper', description: 'Price > BB Upper' };
     }
-    if (p.includes('below lower bb') || p.includes('lower bb')) {
+    if (p.includes('below lower bb') || p.includes('lower bb') || p.includes('below bb lower')) {
       return { source: 'price', operator: 'lessThan', target: 'BB_lower', description: 'Price < BB Lower' };
+    }
+    if (p.includes('at bb middle') || p.includes('bb middle')) {
+      return { source: 'price', operator: 'crossesAbove', target: 'BB_middle', description: 'Price at BB Middle' };
+    }
+    if (p.includes('bb squeeze') || p.includes('low volatility')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'Bollinger squeeze (low volatility)' };
     }
     
     // Supertrend
     if (p.includes('st 10/3 bearish') || p.includes('st bearish') || p.includes('counter-trend')) {
       return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: -1, description: 'Supertrend Bearish' };
     }
+    if (p.includes('st 10/2 bearish')) {
+      return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: -1, description: 'Supertrend 10/2 Bearish' };
+    }
+    if (p.includes('st 7/3 bearish')) {
+      return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: -1, description: 'Supertrend 7/3 Bearish' };
+    }
     if (p.includes('st bullish')) {
       return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: 1, description: 'Supertrend Bullish' };
+    }
+    if (p.includes('mixed st') || p.includes('2/3 st bearish') || p.includes('unclear trend')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'Mixed Supertrend signals' };
+    }
+    
+    // Combination/Info patterns
+    if (p.includes('all bearish') || p.includes('multiple bearish')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'Multiple bearish signals' };
+    }
+    if (p.includes('divergence')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'Divergence detected' };
+    }
+    if (p.includes('late entry') || p.includes('chasing')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'Late/chasing entry' };
+    }
+    if (p.includes('resistance')) {
+      return { source: 'info', operator: 'info', target: 'info', description: 'At resistance' };
+    }
+    if (p.includes('weak momentum') || p.includes('still bearish')) {
+      return { source: 'MACD_histogram', operator: 'lessThan', target: 'value', targetValue: 0, description: 'Weak momentum' };
     }
     
     // Generic - return the pattern as-is
@@ -994,6 +1077,601 @@ const categorizeByPatterns = (
       const rsi7Bear = rsi7.includes('bearish') || rsi7 === 'oversold';
       const rsi21Bull = rsi21.includes('bullish') || rsi21 === 'overbought';
       return (rsi7Bull && rsi21Bear) || (rsi7Bear && rsi21Bull);
+    }
+  );
+  
+  // ==================== ADDITIONAL EMA CATEGORIES ====================
+  
+  addCategory(categories,
+    'EMA 13 Below EMA 50',
+    'Medium-term trend bearish',
+    '📉',
+    ['EMA13 < EMA50', 'MT bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const ema13 = t.indicatorSnapshots.find(s => s.name === 'EMA 13')?.value;
+      const ema50 = t.indicatorSnapshots.find(s => s.name === 'EMA 50')?.value;
+      return ema13 != null && ema50 != null && ema13 < ema50;
+    }
+  );
+  
+  addCategory(categories,
+    'EMA 21 Below EMA 50',
+    'Short-to-medium trend bearish',
+    '📊',
+    ['EMA21 < EMA50'],
+    losingTrades, winningTrades,
+    (t) => {
+      const ema21 = t.indicatorSnapshots.find(s => s.name === 'EMA 21')?.value;
+      const ema50 = t.indicatorSnapshots.find(s => s.name === 'EMA 50')?.value;
+      return ema21 != null && ema50 != null && ema21 < ema50;
+    }
+  );
+  
+  addCategory(categories,
+    'All EMAs Stacked Bearish',
+    'EMA 8 < 21 < 50 < 100 < 200 - Strong downtrend',
+    '⬇️',
+    ['Bearish EMA stack', 'Strong downtrend'],
+    losingTrades, winningTrades,
+    (t) => {
+      const ema8 = t.indicatorSnapshots.find(s => s.name === 'EMA 8')?.value;
+      const ema21 = t.indicatorSnapshots.find(s => s.name === 'EMA 21')?.value;
+      const ema50 = t.indicatorSnapshots.find(s => s.name === 'EMA 50')?.value;
+      const ema100 = t.indicatorSnapshots.find(s => s.name === 'EMA 100')?.value;
+      const ema200 = t.indicatorSnapshots.find(s => s.name === 'EMA 200')?.value;
+      if (!ema8 || !ema21 || !ema50 || !ema100 || !ema200) return false;
+      return ema8 < ema21 && ema21 < ema50 && ema50 < ema100 && ema100 < ema200;
+    }
+  );
+  
+  addCategory(categories,
+    'Price at EMA 200 Resistance',
+    'Price near EMA 200 from below (potential resistance)',
+    '🚧',
+    ['At EMA200 resistance'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'EMA 200', 'at')
+  );
+  
+  addCategory(categories,
+    'Price at EMA 50 Resistance',
+    'Price near EMA 50 from below',
+    '🔒',
+    ['At EMA50 resistance'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'EMA 50', 'at') && hasInterpretation(t, 'EMA 200', 'below', 'far_below')
+  );
+  
+  addCategory(categories,
+    'Below EMA 8 (Weak)',
+    'Price below fastest EMA - immediate weakness',
+    '⚡',
+    ['Price < EMA8', 'Immediate weakness'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'EMA 8', 'below', 'far_below')
+  );
+  
+  // ==================== SMA CATEGORIES ====================
+  
+  addCategory(categories,
+    'Below SMA 50',
+    'Price below SMA 50',
+    '📉',
+    ['Price < SMA50'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'SMA 50', 'below', 'far_below')
+  );
+  
+  addCategory(categories,
+    'SMA 50 Below SMA 200',
+    'SMA Death cross active',
+    '☠️',
+    ['SMA50 < SMA200', 'Death cross'],
+    losingTrades, winningTrades,
+    (t) => {
+      const sma50 = t.indicatorSnapshots.find(s => s.name === 'SMA 50')?.value;
+      const sma200 = t.indicatorSnapshots.find(s => s.name === 'SMA 200')?.value;
+      return sma50 != null && sma200 != null && sma50 < sma200;
+    }
+  );
+  
+  // ==================== RSI DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'RSI 7 Extreme (>80)',
+    'Very short-term RSI extremely overbought',
+    '🔥',
+    ['RSI7 > 80', 'Extremely overbought'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi = t.indicatorSnapshots.find(s => s.name === 'RSI 7')?.value;
+      return rsi != null && rsi > 80;
+    }
+  );
+  
+  addCategory(categories,
+    'RSI 7 Very Low (<20)',
+    'Very short-term RSI extremely oversold',
+    '❄️',
+    ['RSI7 < 20', 'Extremely oversold'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi = t.indicatorSnapshots.find(s => s.name === 'RSI 7')?.value;
+      return rsi != null && rsi < 20;
+    }
+  );
+  
+  addCategory(categories,
+    'RSI 21 Bearish (<45)',
+    'Longer-term RSI showing weakness',
+    '📉',
+    ['RSI21 < 45', 'LT bearish momentum'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi = t.indicatorSnapshots.find(s => s.name === 'RSI 21')?.value;
+      return rsi != null && rsi < 45;
+    }
+  );
+  
+  addCategory(categories,
+    'RSI 14 Neutral (45-55)',
+    'RSI in no-mans land - unclear direction',
+    '😐',
+    ['RSI 45-55', 'Neutral zone'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi = t.indicatorSnapshots.find(s => s.name === 'RSI 14')?.value;
+      return rsi != null && rsi >= 45 && rsi <= 55;
+    }
+  );
+  
+  // ==================== MACD DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'MACD Histogram Declining',
+    'Histogram positive but shrinking',
+    '📉',
+    ['Histogram declining', 'Momentum fading'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'MACD', 'bullish_negative')
+  );
+  
+  addCategory(categories,
+    'MACD Both Lines Negative',
+    'MACD and Signal both below zero',
+    '⬇️',
+    ['MACD < 0', 'Signal < 0'],
+    losingTrades, winningTrades,
+    (t) => {
+      const macd = t.indicatorSnapshots.find(s => s.name === 'MACD');
+      if (!macd) return false;
+      // Check if value is negative (assuming MACD value is stored)
+      return (macd.value ?? 0) < 0 && macd.interpretation.includes('bearish');
+    }
+  );
+  
+  // ==================== ADX DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'Strong Trend (ADX > 40)',
+    'Very strong trend - late entry risk',
+    '💪',
+    ['ADX > 40', 'Strong trend'],
+    losingTrades, winningTrades,
+    (t) => {
+      const adx = t.indicatorSnapshots.find(s => s.name === 'ADX')?.value;
+      return adx != null && adx > 40;
+    }
+  );
+  
+  addCategory(categories,
+    'Moderate Trend (ADX 25-40)',
+    'Trend present but moderate',
+    '📊',
+    ['ADX 25-40', 'Moderate trend'],
+    losingTrades, winningTrades,
+    (t) => {
+      const adx = t.indicatorSnapshots.find(s => s.name === 'ADX')?.value;
+      return adx != null && adx >= 25 && adx <= 40;
+    }
+  );
+  
+  addCategory(categories,
+    'Very Weak ADX (<20)',
+    'Almost no trend - high chop risk',
+    '🌊',
+    ['ADX < 20', 'Very choppy'],
+    losingTrades, winningTrades,
+    (t) => {
+      const adx = t.indicatorSnapshots.find(s => s.name === 'ADX')?.value;
+      return adx != null && adx < 20;
+    }
+  );
+  
+  // ==================== SUPERTREND DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'ST 10/2 Bearish Only',
+    'Tighter Supertrend bearish (faster signal)',
+    '⚡',
+    ['ST 10/2 bearish'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'Supertrend 10/2', 'bearish')
+  );
+  
+  addCategory(categories,
+    'ST 7/3 Bearish Only',
+    'Fastest Supertrend bearish',
+    '🏃',
+    ['ST 7/3 bearish'],
+    losingTrades, winningTrades,
+    (t) => hasInterpretation(t, 'Supertrend 7/3', 'bearish')
+  );
+  
+  addCategory(categories,
+    '2 of 3 Supertrends Bearish',
+    'Majority of Supertrends bearish',
+    '⚠️',
+    ['2/3 ST bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const sts = t.indicatorSnapshots.filter(s => s.name.startsWith('Supertrend'));
+      const bearish = sts.filter(s => s.interpretation === 'bearish').length;
+      return bearish === 2;
+    }
+  );
+  
+  // ==================== BOLLINGER DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'At Bollinger Middle',
+    'Price at middle band - pivot point',
+    '⚖️',
+    ['At BB middle'],
+    losingTrades, winningTrades,
+    (t) => {
+      const bb = getSnap(t, 'Bollinger Position');
+      return bb === 'upper_half' || bb === 'lower_half';  // Close to middle
+    }
+  );
+  
+  addCategory(categories,
+    'Bollinger Squeeze',
+    'Bands very tight - breakout imminent but direction unclear',
+    '🔒',
+    ['BB squeeze', 'Low volatility'],
+    losingTrades, winningTrades,
+    (t) => {
+      // This would need band width calculation, approximate with volume
+      const lowVol = hasInterpretation(t, 'Volume', 'below_average', 'very_low');
+      const ranging = hasInterpretation(t, 'ADX', 'ranging');
+      return lowVol && ranging;
+    }
+  );
+  
+  // ==================== VOLUME DETAILED CATEGORIES ====================
+  
+  addCategory(categories,
+    'Volume Declining Trend',
+    'Volume below average with bearish trend',
+    '📉',
+    ['Low volume', 'Bearish trend'],
+    losingTrades, winningTrades,
+    (t) => {
+      const lowVol = hasInterpretation(t, 'Volume', 'below_average', 'very_low');
+      const bearish = hasInterpretation(t, 'MACD', 'bearish') || hasInterpretation(t, 'Supertrend 10/3', 'bearish');
+      return lowVol && bearish;
+    }
+  );
+  
+  addCategory(categories,
+    'Exhaustion Volume',
+    'Very high volume at extreme price levels',
+    '💨',
+    ['Volume > 2x', 'At BB extreme'],
+    losingTrades, winningTrades,
+    (t) => {
+      const highVol = hasInterpretation(t, 'Volume', 'very_high');
+      const atExtreme = hasInterpretation(t, 'Bollinger Position', 'above_upper') || 
+                        hasInterpretation(t, 'Bollinger Position', 'below_lower');
+      return highVol && atExtreme;
+    }
+  );
+  
+  // ==================== MORE COMBINATION CATEGORIES ====================
+  
+  addCategory(categories,
+    'Triple Overbought',
+    'RSI + BB + Overextended all signaling overbought',
+    '🚨',
+    ['RSI high', 'Above BB', 'Far above MA'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsiHigh = hasInterpretation(t, 'RSI 14', 'overbought', 'bullish_strong');
+      const bbHigh = hasInterpretation(t, 'Bollinger Position', 'above_upper');
+      const farAbove = hasInterpretation(t, 'EMA 21', 'far_above');
+      return rsiHigh && bbHigh && farAbove;
+    }
+  );
+  
+  addCategory(categories,
+    'Bearish Momentum Stack',
+    'MACD bearish + RSI < 50 + Below EMA21',
+    '📉',
+    ['MACD bearish', 'RSI < 50', 'Below EMA21'],
+    losingTrades, winningTrades,
+    (t) => {
+      const macdBear = hasInterpretation(t, 'MACD', 'bearish');
+      const rsiBear = hasInterpretation(t, 'RSI 14', 'bearish', 'bearish_strong', 'oversold');
+      const belowEma = hasInterpretation(t, 'EMA 21', 'below', 'far_below');
+      return macdBear && rsiBear && belowEma;
+    }
+  );
+  
+  addCategory(categories,
+    'Trend vs Momentum Divergence',
+    'Supertrend bullish but MACD bearish',
+    '🔀',
+    ['ST bullish', 'MACD bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const stBull = hasInterpretation(t, 'Supertrend 10/3', 'bullish');
+      const macdBear = hasInterpretation(t, 'MACD', 'bearish');
+      return stBull && macdBear;
+    }
+  );
+  
+  addCategory(categories,
+    'Price vs Indicator Divergence',
+    'Price above MAs but RSI bearish',
+    '❓',
+    ['Above MA', 'RSI bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const aboveMa = hasInterpretation(t, 'EMA 21', 'above', 'far_above');
+      const rsiBear = hasInterpretation(t, 'RSI 14', 'bearish', 'bearish_strong');
+      return aboveMa && rsiBear;
+    }
+  );
+  
+  addCategory(categories,
+    'Low Conviction Rally',
+    'Price above MAs but low volume',
+    '🤔',
+    ['Above MA', 'Low volume'],
+    losingTrades, winningTrades,
+    (t) => {
+      const aboveMa = hasInterpretation(t, 'EMA 50', 'above', 'far_above');
+      const lowVol = hasInterpretation(t, 'Volume', 'below_average', 'very_low');
+      return aboveMa && lowVol;
+    }
+  );
+  
+  addCategory(categories,
+    'Chasing After Breakout',
+    'RSI high + Volume high + Far above MA',
+    '🏃‍♂️',
+    ['RSI > 60', 'High volume', 'Far above MA'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsiHigh = hasInterpretation(t, 'RSI 14', 'bullish_strong', 'overbought');
+      const highVol = hasInterpretation(t, 'Volume', 'high', 'very_high');
+      const farAbove = hasInterpretation(t, 'EMA 21', 'far_above');
+      return rsiHigh && highVol && farAbove;
+    }
+  );
+  
+  addCategory(categories,
+    'Failed Support Test',
+    'Below BB lower + RSI oversold + Volume spike',
+    '💔',
+    ['Below BB lower', 'RSI < 30', 'High volume'],
+    losingTrades, winningTrades,
+    (t) => {
+      const belowBB = hasInterpretation(t, 'Bollinger Position', 'below_lower');
+      const rsiLow = hasInterpretation(t, 'RSI 14', 'oversold');
+      const highVol = hasInterpretation(t, 'Volume', 'high', 'very_high');
+      return belowBB && rsiLow && highVol;
+    }
+  );
+  
+  addCategory(categories,
+    'Bearish Everything',
+    'All major indicators bearish',
+    '☢️',
+    ['All bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const stBear = hasInterpretation(t, 'Supertrend 10/3', 'bearish');
+      const macdBear = hasInterpretation(t, 'MACD', 'bearish');
+      const rsiBear = hasInterpretation(t, 'RSI 14', 'bearish', 'bearish_strong', 'oversold');
+      const belowEma = hasInterpretation(t, 'EMA 50', 'below', 'far_below');
+      return stBear && macdBear && rsiBear && belowEma;
+    }
+  );
+  
+  addCategory(categories,
+    'Only RSI Bullish',
+    'RSI bullish but everything else bearish',
+    '🎭',
+    ['RSI bullish', 'Trend bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsiBull = hasInterpretation(t, 'RSI 14', 'bullish', 'bullish_strong', 'overbought');
+      const stBear = hasInterpretation(t, 'Supertrend 10/3', 'bearish');
+      const belowEma = hasInterpretation(t, 'EMA 50', 'below', 'far_below');
+      return rsiBull && stBear && belowEma;
+    }
+  );
+  
+  addCategory(categories,
+    'Only ST Bullish',
+    'Supertrend bullish but momentum weak',
+    '🏳️',
+    ['ST bullish', 'Weak momentum'],
+    losingTrades, winningTrades,
+    (t) => {
+      const stBull = hasInterpretation(t, 'Supertrend 10/3', 'bullish');
+      const macdBear = hasInterpretation(t, 'MACD', 'bearish');
+      const rsiBear = hasInterpretation(t, 'RSI 14', 'bearish', 'bearish_strong');
+      return stBull && macdBear && rsiBear;
+    }
+  );
+  
+  addCategory(categories,
+    'ADX Rising but Wrong Direction',
+    'Strong trend forming against position',
+    '🌪️',
+    ['ADX > 25', 'Trend against'],
+    losingTrades, winningTrades,
+    (t) => {
+      const adxTrend = hasInterpretation(t, 'ADX', 'trending_bearish');
+      return adxTrend;
+    }
+  );
+  
+  addCategory(categories,
+    'Late Trend Entry',
+    'Strong ADX + Overbought + Far from MA',
+    '⏰',
+    ['ADX > 30', 'Late entry signals'],
+    losingTrades, winningTrades,
+    (t) => {
+      const adx = t.indicatorSnapshots.find(s => s.name === 'ADX')?.value;
+      const strongTrend = adx != null && adx > 30;
+      const rsiHigh = hasInterpretation(t, 'RSI 14', 'overbought', 'bullish_strong');
+      const farAbove = hasInterpretation(t, 'EMA 21', 'far_above');
+      return strongTrend && rsiHigh && farAbove;
+    }
+  );
+  
+  addCategory(categories,
+    'Mixed Supertrend + High RSI',
+    'Conflicting ST signals with overbought RSI',
+    '🎰',
+    ['Mixed ST', 'RSI > 60'],
+    losingTrades, winningTrades,
+    (t) => {
+      const sts = t.indicatorSnapshots.filter(s => s.name.startsWith('Supertrend'));
+      const bullish = sts.filter(s => s.interpretation === 'bullish').length;
+      const bearish = sts.filter(s => s.interpretation === 'bearish').length;
+      const mixed = bullish > 0 && bearish > 0;
+      const rsiHigh = hasInterpretation(t, 'RSI 14', 'overbought', 'bullish_strong');
+      return mixed && rsiHigh;
+    }
+  );
+  
+  addCategory(categories,
+    'At Resistance Cluster',
+    'Price near EMA50 + EMA100 + SMA50',
+    '🧱',
+    ['Multiple MA resistance'],
+    losingTrades, winningTrades,
+    (t) => {
+      const atEma50 = hasInterpretation(t, 'EMA 50', 'at');
+      const atEma100 = hasInterpretation(t, 'EMA 100', 'at');
+      const atSma50 = hasInterpretation(t, 'SMA 50', 'at');
+      return (atEma50 && atEma100) || (atEma50 && atSma50) || (atEma100 && atSma50);
+    }
+  );
+  
+  addCategory(categories,
+    'Below All SMAs',
+    'Price below SMA 20, 50, 100, 200',
+    '📉',
+    ['Below all SMAs'],
+    losingTrades, winningTrades,
+    (t) => {
+      return hasInterpretation(t, 'SMA 20', 'below', 'far_below') &&
+             hasInterpretation(t, 'SMA 50', 'below', 'far_below') &&
+             hasInterpretation(t, 'SMA 100', 'below', 'far_below') &&
+             hasInterpretation(t, 'SMA 200', 'below', 'far_below');
+    }
+  );
+  
+  addCategory(categories,
+    'RSI 7 High + RSI 21 Low',
+    'Short-term spike in long-term downtrend',
+    '⚡',
+    ['RSI7 high', 'RSI21 low', 'Divergence'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi7 = t.indicatorSnapshots.find(s => s.name === 'RSI 7')?.value;
+      const rsi21 = t.indicatorSnapshots.find(s => s.name === 'RSI 21')?.value;
+      return rsi7 != null && rsi21 != null && rsi7 > 60 && rsi21 < 45;
+    }
+  );
+  
+  addCategory(categories,
+    'Volume Above Average + Bearish',
+    'High volume selling',
+    '🔻',
+    ['Volume > avg', 'Bearish trend'],
+    losingTrades, winningTrades,
+    (t) => {
+      const highVol = hasInterpretation(t, 'Volume', 'above_average', 'high', 'very_high');
+      const bearish = hasInterpretation(t, 'Supertrend 10/3', 'bearish') && 
+                      hasInterpretation(t, 'MACD', 'bearish');
+      return highVol && bearish;
+    }
+  );
+  
+  addCategory(categories,
+    'Weak Bounce Attempt',
+    'RSI rising from oversold but still bearish overall',
+    '🔄',
+    ['RSI bouncing', 'Still bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const rsi = t.indicatorSnapshots.find(s => s.name === 'RSI 14')?.value;
+      const rsiBounce = rsi != null && rsi > 30 && rsi < 50;
+      const stillBear = hasInterpretation(t, 'EMA 50', 'below', 'far_below');
+      return rsiBounce && stillBear;
+    }
+  );
+  
+  addCategory(categories,
+    'Extreme Overextension',
+    'Price >5% above multiple MAs',
+    '🚀',
+    ['>5% above EMA8', '>5% above EMA21'],
+    losingTrades, winningTrades,
+    (t) => {
+      const farAbove8 = hasInterpretation(t, 'EMA 8', 'far_above');
+      const farAbove21 = hasInterpretation(t, 'EMA 21', 'far_above');
+      return farAbove8 && farAbove21;
+    }
+  );
+  
+  addCategory(categories,
+    'BB Upper + ST Bearish',
+    'At resistance with bearish trend',
+    '🛑',
+    ['Above BB upper', 'ST bearish'],
+    losingTrades, winningTrades,
+    (t) => {
+      const bbUpper = hasInterpretation(t, 'Bollinger Position', 'above_upper');
+      const stBear = hasInterpretation(t, 'Supertrend 10/3', 'bearish');
+      return bbUpper && stBear;
+    }
+  );
+  
+  addCategory(categories,
+    'Perfect Storm Bearish',
+    '5+ bearish signals aligned',
+    '🌩️',
+    ['Multiple bearish signals'],
+    losingTrades, winningTrades,
+    (t) => {
+      let bearishCount = 0;
+      if (hasInterpretation(t, 'Supertrend 10/3', 'bearish')) bearishCount++;
+      if (hasInterpretation(t, 'MACD', 'bearish')) bearishCount++;
+      if (hasInterpretation(t, 'RSI 14', 'bearish', 'bearish_strong', 'oversold')) bearishCount++;
+      if (hasInterpretation(t, 'ADX', 'bearish')) bearishCount++;
+      if (hasInterpretation(t, 'EMA 50', 'below', 'far_below')) bearishCount++;
+      if (hasInterpretation(t, 'EMA 200', 'below', 'far_below')) bearishCount++;
+      return bearishCount >= 5;
     }
   );
   
