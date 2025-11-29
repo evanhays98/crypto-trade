@@ -7,6 +7,7 @@ import {
   ConditionOperator,
   StrategyIndicatorConfig,
   Trade,
+  ResetCondition,
 } from '@/features/strategy/types/strategyTypes';
 import { IndicatorType, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
 import { getFromDb, saveInDb } from '@/shared/utils/dbHelp';
@@ -158,12 +159,12 @@ export class TradingStrategyStore extends ObservableStore {
 
   // ============= Entry Conditions =============
 
-  addEntryCondition(strategyId: string): void {
+  addEntryCondition(strategyId: string, condition?: StrategyCondition): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: [...s.entryConditions, createDefaultCondition()],
+        entryConditions: [...s.entryConditions, condition ?? createDefaultCondition()],
       };
     });
   }
@@ -389,18 +390,50 @@ export class TradingStrategyStore extends ObservableStore {
         entryConditions: s.entryConditions.map(c => 
           c.id === conditionId ? { ...c, enabled: !c.enabled } : c
         ),
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId ? { ...c, enabled: !c.enabled } : c
+        ),
+      };
+    });
+  }
+
+  // New: Update lookback period for is_rising/is_falling operators
+  updateConditionLookback(strategyId: string, conditionId: string, lookbackPeriod: number): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        entryConditions: s.entryConditions.map(c => 
+          c.id === conditionId ? { ...c, lookbackPeriod } : c
+        ),
+        exitConditions: s.exitConditions.map(c => 
+          c.id === conditionId ? { ...c, lookbackPeriod } : c
+        ),
+      };
+    });
+  }
+
+  // New: Update reset condition (cooldown)
+  updateConditionResetCondition(strategyId: string, conditionId: string, resetCondition: ResetCondition | undefined): void {
+    this.strategies = this.strategies.map(s => {
+      if (s.id !== strategyId) return s;
+      return {
+        ...s,
+        entryConditions: s.entryConditions.map(c => 
+          c.id === conditionId ? { ...c, resetCondition } : c
+        ),
       };
     });
   }
 
   // ============= Exit Conditions (Signal-based) =============
 
-  addExitCondition(strategyId: string): void {
+  addExitCondition(strategyId: string, condition?: StrategyCondition): void {
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        exitConditions: [...s.exitConditions, createDefaultCondition()],
+        exitConditions: [...s.exitConditions, condition ?? createDefaultCondition()],
       };
     });
   }

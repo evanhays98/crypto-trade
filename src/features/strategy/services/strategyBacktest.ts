@@ -153,13 +153,74 @@ const evaluateCondition = (
 ): boolean => {
   if (!condition.enabled) return true; // Disabled conditions are always "true"
   
+  const { operator } = condition;
+  
+  // Handle state-based operators (no target needed)
+  if (operator === 'is_bullish' || operator === 'is_bearish' || 
+      operator === 'turns_bullish' || operator === 'turns_bearish') {
+    
+    // Get direction value from source indicator
+    const currentSource = getSourceValue(condition, ohlcData[currentIndex], indicatorResults, currentIndex);
+    if (currentSource === null) return false;
+    
+    // For turns_* operators, we need previous value
+    if (operator === 'turns_bullish' || operator === 'turns_bearish') {
+      if (currentIndex === 0) return false;
+      const prevSource = getSourceValue(condition, ohlcData[currentIndex - 1], indicatorResults, currentIndex - 1);
+      if (prevSource === null) return false;
+      
+      if (operator === 'turns_bullish') {
+        return prevSource === -1 && currentSource === 1;  // Was bearish, now bullish
+      } else {
+        return prevSource === 1 && currentSource === -1;  // Was bullish, now bearish
+      }
+    }
+    
+    // For is_* operators
+    if (operator === 'is_bullish') {
+      return currentSource === 1;
+    } else {
+      return currentSource === -1;
+    }
+  }
+  
+  // Handle slope-based operators (is_rising, is_falling)
+  if (operator === 'is_rising' || operator === 'is_falling') {
+    const lookback = condition.lookbackPeriod ?? 3;  // Default 3 candles
+    if (currentIndex < lookback) return false;
+    
+    // Get values over the lookback period
+    const values: number[] = [];
+    for (let i = currentIndex - lookback; i <= currentIndex; i++) {
+      const val = getSourceValue(condition, ohlcData[i], indicatorResults, i);
+      if (val === null) return false;
+      values.push(val);
+    }
+    
+    // Check if consistently rising or falling
+    if (operator === 'is_rising') {
+      // Each value should be greater than the previous
+      for (let i = 1; i < values.length; i++) {
+        if (values[i] <= values[i - 1]) return false;
+      }
+      return true;
+    } else {
+      // Each value should be less than the previous
+      for (let i = 1; i < values.length; i++) {
+        if (values[i] >= values[i - 1]) return false;
+      }
+      return true;
+    }
+  }
+  
+  // Standard operators that need source and target values
   const currentSource = getSourceValue(condition, ohlcData[currentIndex], indicatorResults, currentIndex);
   const currentTarget = getTargetValue(condition, ohlcData[currentIndex], indicatorResults, currentIndex);
   
   if (currentSource === null || currentTarget === null) return false;
   
   // For crossing conditions, we need the previous values
-  if (condition.operator === 'crosses_above' || condition.operator === 'crosses_below') {
+  if (operator === 'crosses_above' || operator === 'crosses_below') {
     if (currentIndex === 0) return false;
     
     const prevSource = getSourceValue(condition, ohlcData[currentIndex - 1], indicatorResults, currentIndex - 1);
@@ -167,7 +228,7 @@ const evaluateCondition = (
     
     if (prevSource === null || prevTarget === null) return false;
     
-    if (condition.operator === 'crosses_above') {
+    if (operator === 'crosses_above') {
       return prevSource <= prevTarget && currentSource > currentTarget;
     } else {
       return prevSource >= prevTarget && currentSource < currentTarget;
@@ -175,7 +236,7 @@ const evaluateCondition = (
   }
   
   // Simple comparisons
-  switch (condition.operator) {
+  switch (operator) {
     case 'greater_than': return currentSource > currentTarget;
     case 'less_than': return currentSource < currentTarget;
     case 'equals': return Math.abs(currentSource - currentTarget) < 0.0001;
@@ -183,18 +244,64 @@ const evaluateCondition = (
   }
 };
 
+// Check if a reset condition has been met since the last trade
+const checkResetCondition = (
+  resetCondition: StrategyCondition['resetCondition'],
+  ohlcData: OHLCPoint[],
+  indicatorResults: Map<string, IndicatorValue[]>,
+  fromIndex: number,
+  toIndex: number
+): boolean => {
+  if (!resetCondition?.enabled || !resetCondition.condition) return true;  // No reset condition = always allowed
+  
+  // Create a temporary condition object for evaluation
+  const tempCondition: StrategyCondition = {
+    id: 'reset-check',
+    source: resetCondition.condition.source,
+    operator: resetCondition.condition.operator,
+    target: resetCondition.condition.target,
+    enabled: true,
+    lookbackPeriod: resetCondition.condition.lookbackPeriod,
+  };
+  
+  // Check each candle between fromIndex and toIndex to see if reset condition was met
+  for (let i = fromIndex; i <= toIndex; i++) {
+    if (evaluateCondition(tempCondition, ohlcData, indicatorResults, i)) {
+      return true;  // Reset condition was met
+    }
+  }
+  
+  return false;  // Reset condition was never met
+};
+
 const checkEntryConditions = (
   strategy: Strategy,
   ohlcData: OHLCPoint[],
   indicatorResults: Map<string, IndicatorValue[]>,
-  index: number
+  index: number,
+  lastTradeExitIndex: number | null  // Track when last trade exited for cooldown
 ): boolean => {
   if (strategy.entryConditions.length === 0) return false;
   
-  // All enabled conditions must be true (AND logic)
-  return strategy.entryConditions
-    .filter(c => c.enabled)
-    .every(condition => evaluateCondition(condition, ohlcData, indicatorResults, index));
+  const enabledConditions = strategy.entryConditions.filter(c => c.enabled);
+  
+  // Check all conditions (AND logic)
+  for (const condition of enabledConditions) {
+    // First check the main condition
+    if (!evaluateCondition(condition, ohlcData, indicatorResults, index)) {
+      return false;
+    }
+    
+    // Then check reset condition (cooldown) if present
+    if (condition.resetCondition?.enabled && lastTradeExitIndex !== null) {
+      // Must have seen the reset condition since the last trade
+      if (!checkResetCondition(condition.resetCondition, ohlcData, indicatorResults, lastTradeExitIndex, index)) {
+        return false;  // Reset condition not met, can't enter
+      }
+    }
+  }
+  
+  return true;
 };
 
 interface ExitCheckResult {
@@ -343,6 +450,7 @@ export const runBacktest = (
   
   let openTrade: Trade | null = null;
   let equity = 100; // Start with 100%
+  let lastTradeExitIndex: number | null = null;  // Track for cooldown
   
   // Iterate through each candle using for loop to avoid closure issues
   for (let index = 0; index < ohlcData.length; index++) {
@@ -394,6 +502,7 @@ export const runBacktest = (
         
         trades.push(closedTrade);
         equity = equity + (equity * pnlPercent / 100);
+        lastTradeExitIndex = index;  // Track for cooldown
         
         // Add exit signal
         signals.push({
@@ -409,7 +518,7 @@ export const runBacktest = (
     }
     
     // Check for entry if no open trade
-    if (!openTrade && checkEntryConditions(strategy, ohlcData, indicatorMap, index)) {
+    if (!openTrade && checkEntryConditions(strategy, ohlcData, indicatorMap, index, lastTradeExitIndex)) {
       openTrade = {
         id: uuidv4(),
         strategyId: strategy.id,

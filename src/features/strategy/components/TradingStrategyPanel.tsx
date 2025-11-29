@@ -17,6 +17,7 @@ import {
   Trade,
 } from '@/features/strategy/types/strategyTypes';
 import { TradeDetailModal } from './TradeDetailModal';
+import { ConditionCard, AddConditionButton } from './ConditionEditor';
 import { 
   BiPlus, 
   BiTrash, 
@@ -84,6 +85,12 @@ const OPERATORS: { value: ConditionOperator; label: string }[] = [
   { value: 'greater_than', label: '>' },
   { value: 'less_than', label: '<' },
   { value: 'equals', label: '=' },
+  { value: 'is_bullish', label: 'Is Bullish' },
+  { value: 'is_bearish', label: 'Is Bearish' },
+  { value: 'turns_bullish', label: 'Turns Bullish' },
+  { value: 'turns_bearish', label: 'Turns Bearish' },
+  { value: 'is_rising', label: 'Is Rising' },
+  { value: 'is_falling', label: 'Is Falling' },
 ];
 
 interface ConditionEditorProps {
@@ -652,26 +659,26 @@ const StrategyCard: React.FC<StrategyCardProps> = ({
         <div className="px-2 pb-2 space-y-3 border-t border-white/5 pt-2">
           {/* Entry conditions */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-medium text-white/60 uppercase">Entry Conditions</span>
-              <button
-                type="button"
-                onClick={() => addEntryCondition(strategy.id)}
-                className="p-0.5 text-white/40 hover:text-white hover:bg-white/10 rounded"
-              >
-                <BiPlus size={14} />
-              </button>
             </div>
             
             {strategy.entryConditions.length === 0 ? (
-              <p className="text-[10px] text-white/30 text-center py-2">No conditions. Click + to add.</p>
+              <p className="text-[10px] text-white/30 text-center py-2 mb-2">No conditions yet</p>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 mb-2">
                 {strategy.entryConditions.map((condition) => (
-                  <ConditionEditor key={condition.id} condition={condition} strategyId={strategy.id} />
+                  <ConditionCard 
+                    key={condition.id} 
+                    condition={condition} 
+                    strategyId={strategy.id} 
+                    isEntryCondition={true}
+                  />
                 ))}
               </div>
             )}
+            
+            <AddConditionButton strategyId={strategy.id} isEntryCondition={true} />
           </div>
 
           {/* Percentage-based Exit (TP/SL) */}
@@ -754,26 +761,26 @@ const StrategyCard: React.FC<StrategyCardProps> = ({
 
           {/* Signal-based Exit Conditions */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-medium text-white/60 uppercase">Exit Signals</span>
-              <button
-                type="button"
-                onClick={() => addExitCondition(strategy.id)}
-                className="p-0.5 text-white/40 hover:text-white hover:bg-white/10 rounded"
-              >
-                <BiPlus size={14} />
-              </button>
             </div>
             
             {strategy.exitConditions.length === 0 ? (
-              <p className="text-[10px] text-white/30 text-center py-1">No signal-based exits (optional)</p>
+              <p className="text-[10px] text-white/30 text-center py-1 mb-2">No signal-based exits (optional)</p>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 mb-2">
                 {strategy.exitConditions.map((condition) => (
-                  <ExitConditionEditor key={condition.id} condition={condition} strategyId={strategy.id} />
+                  <ConditionCard 
+                    key={condition.id} 
+                    condition={condition} 
+                    strategyId={strategy.id}
+                    isEntryCondition={false}
+                  />
                 ))}
               </div>
             )}
+            
+            <AddConditionButton strategyId={strategy.id} isEntryCondition={false} />
           </div>
 
           {/* Actions */}

@@ -7,7 +7,15 @@ export type ConditionOperator =
   | 'crosses_below'    // Indicator crosses below value/indicator
   | 'greater_than'     // Indicator > value/indicator
   | 'less_than'        // Indicator < value/indicator
-  | 'equals';          // Indicator equals value (with tolerance)
+  | 'equals'           // Indicator equals value (with tolerance)
+  // New: State-based operators
+  | 'is_bullish'       // Supertrend/trend indicator is bullish (direction = 1)
+  | 'is_bearish'       // Supertrend/trend indicator is bearish (direction = -1)
+  | 'turns_bullish'    // Just turned bullish (was bearish, now bullish)
+  | 'turns_bearish'    // Just turned bearish (was bullish, now bearish)
+  // New: Slope-based operators
+  | 'is_rising'        // Value increasing over lookback period
+  | 'is_falling';      // Value decreasing over lookback period
 
 export type ConditionSource = 
   | 'price_close'
@@ -24,10 +32,16 @@ export interface StrategyIndicatorConfig {
 }
 
 export interface ConditionTarget {
-  type: 'value' | 'indicator' | 'price';
+  type: 'value' | 'indicator' | 'price' | 'none';  // 'none' for state-based operators
   value?: number;           // For fixed value comparison
   indicator?: StrategyIndicatorConfig;  // For indicator comparison
   priceField?: 'close' | 'open' | 'high' | 'low';
+}
+
+// Reset condition for cooldown system
+export interface ResetCondition {
+  enabled: boolean;
+  condition: Omit<StrategyCondition, 'id' | 'enabled' | 'resetCondition'>;  // The condition that must be true to allow re-entry
 }
 
 export interface StrategyCondition {
@@ -40,6 +54,9 @@ export interface StrategyCondition {
   operator: ConditionOperator;
   target: ConditionTarget;
   enabled: boolean;
+  // New: Additional parameters for advanced operators
+  lookbackPeriod?: number;      // For is_rising/is_falling - how many candles to check
+  resetCondition?: ResetCondition;  // For cooldown - must see this condition before re-entry
 }
 
 // ============= Strategy Types =============

@@ -71,7 +71,17 @@ const formatCondition = (condition: StrategyCondition): string => {
     greater_than: '>',
     less_than: '<',
     equals: '=',
+    is_bullish: 'is Bullish',
+    is_bearish: 'is Bearish',
+    turns_bullish: 'turns Bullish',
+    turns_bearish: 'turns Bearish',
+    is_rising: 'is Rising',
+    is_falling: 'is Falling',
   };
+  
+  // State-based operators don't need a target
+  const stateOperators = ['is_bullish', 'is_bearish', 'turns_bullish', 'turns_bearish', 'is_rising', 'is_falling'];
+  const isStateOperator = stateOperators.includes(condition.operator);
   
   // Format source
   let sourcePart = '';
@@ -83,6 +93,12 @@ const formatCondition = (condition: StrategyCondition): string => {
   
   // Format operator
   const operatorPart = operatorLabels[condition.operator] || condition.operator;
+  
+  // For state operators, just return source + operator
+  if (isStateOperator) {
+    const lookbackSuffix = condition.lookbackPeriod ? ` (${condition.lookbackPeriod} candles)` : '';
+    return `${sourcePart} ${operatorPart}${lookbackSuffix}`;
+  }
   
   // Format target
   let targetPart = '';
