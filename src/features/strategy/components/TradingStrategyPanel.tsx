@@ -17,7 +17,9 @@ import {
   Trade,
 } from '@/features/strategy/types/strategyTypes';
 import { TradeDetailModal } from './TradeDetailModal';
+import { TradeAnalysisModal } from './TradeAnalysisModal';
 import { ConditionCard, AddConditionButton } from './ConditionEditor';
+import { OHLCPoint } from '@/features/crypto/types/crypto';
 import { 
   BiPlus, 
   BiTrash, 
@@ -886,11 +888,13 @@ const TradeList: React.FC<TradeListProps> = ({ trades, strategy, onTradeClick })
 interface BacktestResultsViewProps {
   result: BacktestResult;
   strategy: Strategy;
+  ohlcData: OHLCPoint[];
 }
 
-const BacktestResultsView: React.FC<BacktestResultsViewProps> = ({ result, strategy }) => {
+const BacktestResultsView: React.FC<BacktestResultsViewProps> = ({ result, strategy, ohlcData }) => {
   const { stats, trades } = result;
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   const handleTradeClick = useCallback((trade: Trade) => {
     setSelectedTrade(trade);
@@ -912,23 +916,40 @@ const BacktestResultsView: React.FC<BacktestResultsViewProps> = ({ result, strat
         />
       )}
 
-      {/* Strategy info header */}
-      <div className="flex items-center gap-2 pb-2 border-b border-white/10">
-        <div className={cn(
-          'p-1.5 rounded',
-          strategy.direction === 'long' ? 'bg-green-500/20' : 'bg-red-500/20'
-        )}>
-          {strategy.direction === 'long' 
-            ? <BiTrendingUp className="text-green-400" size={16} />
-            : <BiTrendingDown className="text-red-400" size={16} />
-          }
-        </div>
-        <div>
-          <div className="text-xs font-medium text-white">{strategy.name}</div>
-          <div className="text-[10px] text-white/40">
-            {strategy.entryConditions.length} entry condition{strategy.entryConditions.length !== 1 ? 's' : ''}
+      {/* Analysis Modal */}
+      <TradeAnalysisModal
+        isOpen={showAnalysis}
+        onClose={() => setShowAnalysis(false)}
+        trades={trades}
+        ohlcData={ohlcData}
+      />
+
+      {/* Strategy info header + Analysis button */}
+      <div className="flex items-center justify-between pb-2 border-b border-white/10">
+        <div className="flex items-center gap-2">
+          <div className={cn(
+            'p-1.5 rounded',
+            strategy.direction === 'long' ? 'bg-green-500/20' : 'bg-red-500/20'
+          )}>
+            {strategy.direction === 'long' 
+              ? <BiTrendingUp className="text-green-400" size={16} />
+              : <BiTrendingDown className="text-red-400" size={16} />
+            }
+          </div>
+          <div>
+            <div className="text-xs font-medium text-white">{strategy.name}</div>
+            <div className="text-[10px] text-white/40">
+              {strategy.entryConditions.length} entry condition{strategy.entryConditions.length !== 1 ? 's' : ''}
+            </div>
           </div>
         </div>
+        <button
+          onClick={() => setShowAnalysis(true)}
+          className="px-2 py-1 text-[10px] bg-blue-500/20 text-blue-300 rounded hover:bg-blue-500/30 transition-colors flex items-center gap-1"
+          title="Analyze losing trades with multiple indicators"
+        >
+          🔍 Analyze
+        </button>
       </div>
 
       {/* Main stats */}
@@ -1149,7 +1170,7 @@ export const TradingStrategyPanel: React.FC<Props> = ({ className }) => {
         /* Results Tab - Backtest results */
         <div className="flex-1 overflow-y-auto">
           {activeResult && activeStrategy ? (
-            <BacktestResultsView result={activeResult} strategy={activeStrategy} />
+            <BacktestResultsView result={activeResult} strategy={activeStrategy} ohlcData={ohlcData} />
           ) : (
             <div className="text-center py-8">
               <p className="text-xs text-white/40 mb-2">No results available</p>
