@@ -311,6 +311,82 @@ export const INDICATOR_PRESETS: IndicatorPresetGroup[] = [
           lookbackPeriod: 3,
         }),
       },
+      {
+        id: 'ema-above-ema',
+        label: 'EMA Fast > EMA Slow',
+        description: 'Short EMA above long EMA (bullish alignment)',
+        category: 'comparison',
+        icon: '📊',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'ema', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'greater_than',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'ema', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'ema-below-ema',
+        label: 'EMA Fast < EMA Slow',
+        description: 'Short EMA below long EMA (bearish alignment)',
+        category: 'comparison',
+        icon: '📉',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'ema', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'less_than',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'ema', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'ema-crosses-above-ema',
+        label: 'EMA Golden Cross',
+        description: 'Fast EMA crosses above slow EMA',
+        category: 'crossover',
+        icon: '✨',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'ema', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'crosses_above',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'ema', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'ema-crosses-below-ema',
+        label: 'EMA Death Cross',
+        description: 'Fast EMA crosses below slow EMA',
+        category: 'crossover',
+        icon: '💀',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'ema', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'crosses_below',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'ema', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
     ],
   },
   
@@ -369,6 +445,82 @@ export const INDICATOR_PRESETS: IndicatorPresetGroup[] = [
           operator: 'is_falling',
           target: { type: 'none' },
           lookbackPeriod: 3,
+        }),
+      },
+      {
+        id: 'sma-above-sma',
+        label: 'SMA Fast > SMA Slow',
+        description: 'Short SMA above long SMA (bullish alignment)',
+        category: 'comparison',
+        icon: '📊',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'sma', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'greater_than',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'sma', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'sma-below-sma',
+        label: 'SMA Fast < SMA Slow',
+        description: 'Short SMA below long SMA (bearish alignment)',
+        category: 'comparison',
+        icon: '📉',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'sma', params: { period: 20 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'less_than',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'sma', params: { period: 50 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'sma-golden-cross',
+        label: 'SMA Golden Cross',
+        description: 'Fast SMA crosses above slow SMA (50/200)',
+        category: 'crossover',
+        icon: '✨',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'sma', params: { period: 50 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'crosses_above',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'sma', params: { period: 200 }, field: 'value' },
+          },
+        }),
+      },
+      {
+        id: 'sma-death-cross',
+        label: 'SMA Death Cross',
+        description: 'Fast SMA crosses below slow SMA (50/200)',
+        category: 'crossover',
+        icon: '💀',
+        createCondition: () => ({
+          source: {
+            type: 'indicator',
+            indicator: { type: 'sma', params: { period: 50 }, field: 'value' },
+            indicatorField: 'value',
+          },
+          operator: 'crosses_below',
+          target: { 
+            type: 'indicator', 
+            indicator: { type: 'sma', params: { period: 200 }, field: 'value' },
+          },
         }),
       },
     ],
