@@ -21,6 +21,7 @@ const INDICATOR_LIST: { type: IndicatorType; label: string; description: string 
   { type: 'rsi', label: 'RSI', description: 'Relative Strength Index' },
   { type: 'macd', label: 'MACD', description: 'MACD Oscillator' },
   { type: 'adx', label: 'ADX', description: 'Average Directional Index' },
+  { type: 'volumeSma', label: 'Volume SMA', description: 'Volume vs Moving Average' },
 ];
 
 // Individual indicator item with settings

@@ -43,6 +43,7 @@ const INDICATOR_LIST: { type: IndicatorType; label: string }[] = [
   { type: 'rsi', label: 'RSI' },
   { type: 'macd', label: 'MACD' },
   { type: 'adx', label: 'ADX' },
+  { type: 'volumeSma', label: 'Volume SMA' },
 ];
 
 // Available fields per indicator type
@@ -69,6 +70,10 @@ const INDICATOR_FIELDS: Record<IndicatorType, { value: string; label: string }[]
     { value: 'plusDI', label: '+DI (bullish)' },
     { value: 'minusDI', label: '-DI (bearish)' },
   ],
+  volumeSma: [
+    { value: 'value', label: 'Volume SMA' },
+    { value: 'volumeRatio', label: 'Volume Ratio (>1 = above avg)' },
+  ],
 };
 
 // ============= Condition Editor =============
@@ -78,6 +83,7 @@ const OPERATORS: { value: ConditionOperator; label: string }[] = [
   { value: 'crosses_below', label: 'Crosses Below' },
   { value: 'greater_than', label: '>' },
   { value: 'less_than', label: '<' },
+  { value: 'equals', label: '=' },
 ];
 
 interface ConditionEditorProps {

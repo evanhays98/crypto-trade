@@ -95,6 +95,37 @@ export class TradingStrategyStore extends ObservableStore {
     return id;
   }
 
+  importStrategy(strategyData: Omit<Strategy, 'id' | 'enabled'>): string {
+    const id = uuidv4();
+    
+    // Deep clone and regenerate IDs for conditions
+    const entryConditions = strategyData.entryConditions.map(c => ({
+      ...c,
+      id: uuidv4(),
+    }));
+    
+    const exitConditions = strategyData.exitConditions.map(c => ({
+      ...c,
+      id: uuidv4(),
+    }));
+    
+    const newStrategy: Strategy = {
+      id,
+      name: strategyData.name,
+      direction: strategyData.direction,
+      entryConditions,
+      exitConditions,
+      takeProfitPercent: strategyData.takeProfitPercent,
+      stopLossPercent: strategyData.stopLossPercent,
+      trailingStopPercent: strategyData.trailingStopPercent,
+      enabled: true,
+    };
+    
+    this.strategies = [...this.strategies, newStrategy];
+    this.activeStrategyId = id;
+    return id;
+  }
+
   deleteStrategy(strategyId: string): void {
     this.strategies = this.strategies.filter(s => s.id !== strategyId);
     this.backtestResults.delete(strategyId);

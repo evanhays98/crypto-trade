@@ -2,7 +2,7 @@ import { OHLCPoint } from '@/features/crypto/types/crypto';
 
 // ============= Indicator Types =============
 
-export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'supertrend' | 'rsi' | 'macd' | 'adx';
+export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'supertrend' | 'rsi' | 'macd' | 'adx' | 'volumeSma';
 
 export interface IndicatorConfig {
   id: string;
@@ -23,6 +23,7 @@ export interface IndicatorValue {
   directionValue?: number | null;  // 1 = up/bullish, -1 = down/bearish (for Supertrend)
   plusDI?: number | null;   // +DI for ADX
   minusDI?: number | null;  // -DI for ADX
+  volumeRatio?: number | null;  // current volume / SMA(volume) for Volume SMA
 }
 
 export interface IndicatorResult {
@@ -81,6 +82,13 @@ export const INDICATOR_DEFAULTS: Record<IndicatorType, { params: Record<string, 
     color: '#f97316',
     label: 'ADX',
     description: 'Average Directional Index (trend strength)',
+    isOverlay: false,
+  },
+  volumeSma: {
+    params: { period: 20 },
+    color: '#a855f7',
+    label: 'Volume SMA',
+    description: 'Volume compared to its moving average',
     isOverlay: false,
   },
 };
@@ -413,6 +421,21 @@ export const calculateIndicator = (
         value: adx[i],
         plusDI: plusDI[i],
         minusDI: minusDI[i],
+      }));
+      isOverlay = false;
+      break;
+    }
+    
+    case 'volumeSma': {
+      const period = config.params.period || 20;
+      const volumes = candles.map((c) => c.volume);
+      const volumeSma = calculateSMA(volumes, period);
+      
+      // volumeRatio: current volume / SMA(volume) - values > 1 mean above average volume
+      values = candles.map((c, i) => ({
+        timestamp: c.timestamp,
+        value: volumeSma[i],  // The SMA of volume
+        volumeRatio: volumeSma[i] !== null && volumeSma[i]! > 0 ? c.volume / volumeSma[i]! : null,
       }));
       isOverlay = false;
       break;

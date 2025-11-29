@@ -94,6 +94,7 @@ const fetchBinanceKlines = async (
       high: parseFloat(kline[2]),
       low: parseFloat(kline[3]),
       close: parseFloat(kline[4]),
+      volume: parseFloat(kline[5]),
     }));
   } catch (error: any) {
     if (error.response?.status === 400) {

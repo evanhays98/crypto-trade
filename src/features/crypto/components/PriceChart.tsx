@@ -401,6 +401,30 @@ const drawCandlestickChart = (
           ctx.stroke();
         });
         ctx.setLineDash([]);
+      } else if (type === 'volumeSma') {
+        // Volume ratio: 0 to max (typically 0-5, but can spike)
+        // Centered around 1.0 (average volume)
+        panelMin = 0;
+        const maxRatio = Math.max(...values.slice(visibleStartIndex, visibleEndIndex + 1)
+          .filter((v) => v.volumeRatio !== null && v.volumeRatio !== undefined)
+          .map((v) => v.volumeRatio!), 3);
+        panelMax = Math.min(maxRatio * 1.1, 5);
+        
+        // Draw reference line at 1.0 (average volume)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.setLineDash([4, 4]);
+        const avgLineY = panelTop + panelPadding.top + panelChartHeight - ((1 - panelMin) / (panelMax - panelMin)) * panelChartHeight;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, avgLineY);
+        ctx.lineTo(width - padding.right, avgLineY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        // Label the 1.0 line
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.font = '9px system-ui';
+        ctx.textAlign = 'right';
+        ctx.fillText('avg', padding.left - 4, avgLineY + 3);
       }
       
       const getPanelY = (value: number) =>
@@ -493,6 +517,26 @@ const drawCandlestickChart = (
           }
         }
         ctx.stroke();
+      }
+      
+      // Draw Volume SMA as bars
+      if (type === 'volumeSma') {
+        // Draw volume ratio bars
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const value = values[i];
+          if (value && value.volumeRatio !== undefined && value.volumeRatio !== null) {
+            const x = getX(i);
+            const y = getPanelY(value.volumeRatio);
+            const baseY = getPanelY(0);
+            const barHeight = Math.abs(y - baseY);
+            
+            // Color based on ratio: green if above average (>1), dim if below
+            ctx.fillStyle = value.volumeRatio >= 1 
+              ? 'rgba(168, 85, 247, 0.6)'  // Purple for above average
+              : 'rgba(168, 85, 247, 0.25)'; // Dim purple for below average
+            ctx.fillRect(x - candleWidth / 2, y, candleWidth, barHeight);
+          }
+        }
       }
       
       // Panel label

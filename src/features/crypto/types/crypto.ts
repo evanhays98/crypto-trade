@@ -24,6 +24,7 @@ export interface OHLCPoint {
   high: number;
   low: number;
   close: number;
+  volume: number;
 }
 
 // Re-export types from config for convenience

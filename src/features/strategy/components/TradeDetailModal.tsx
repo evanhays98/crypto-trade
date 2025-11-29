@@ -42,6 +42,7 @@ const formatIndicatorLabel = (indicator: StrategyIndicatorConfig): string => {
     rsi: 'RSI',
     macd: 'MACD',
     adx: 'ADX',
+    volumeSma: 'Volume SMA',
   };
   
   const fieldLabels: Record<string, string> = {
@@ -53,6 +54,7 @@ const formatIndicatorLabel = (indicator: StrategyIndicatorConfig): string => {
     direction: ' Direction',
     plusDI: ' +DI',
     minusDI: ' -DI',
+    volumeRatio: ' Ratio',
   };
   
   const label = typeLabels[indicator.type] || indicator.type;
