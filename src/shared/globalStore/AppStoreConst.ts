@@ -4,7 +4,6 @@ export const storesName = {
   AppSettings: 'AppSettings',
   LlmLogs: 'LlmLogs',
   Crypto: 'Crypto',
-  Strategy: 'Strategy',
   IndicatorStore: 'IndicatorStore',
   TradingStrategy: 'TradingStrategy',
 };

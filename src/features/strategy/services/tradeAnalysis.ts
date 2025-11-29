@@ -20,6 +20,15 @@ export interface TradeAnalysis {
   category: string;  // Assigned category based on conditions
 }
 
+// Condition representation for adding to strategy
+export interface AnalysisCondition {
+  source: string;  // e.g., 'RSI', 'MACD_histogram', 'price'
+  operator: string;  // e.g., 'greaterThan', 'lessThan', 'crossesAbove'
+  target: string;  // e.g., 'value', 'SMA', 'EMA'
+  targetValue?: number;  // e.g., 70, 30
+  description: string;  // Human readable: "RSI > 70"
+}
+
 export interface AnalysisCategory {
   id: string;
   name: string;
@@ -28,6 +37,7 @@ export interface AnalysisCategory {
   trades: TradeAnalysis[];  // losing trades
   winningTrades: TradeAnalysis[];  // winning trades with same condition
   commonPatterns: string[];  // What patterns are common in this category
+  conditions: AnalysisCondition[];  // Actual conditions used for filtering
   avgLoss: number;
   count: number;  // losing trades count
   winCount: number;  // winning trades count with this condition
@@ -331,6 +341,7 @@ const createCategory = (
   description: string,
   icon: string,
   commonPatterns: string[],
+  conditions: AnalysisCondition[],
   losingTrades: TradeAnalysis[],
   winningTrades: TradeAnalysis[],
   filter: CategoryFilter
@@ -350,6 +361,7 @@ const createCategory = (
     trades: matchingLosses,
     winningTrades: matchingWins,
     commonPatterns,
+    conditions,
     avgLoss: matchingLosses.reduce((sum, t) => sum + (t.pnlPercent ?? 0), 0) / matchingLosses.length,
     count: matchingLosses.length,
     winCount: matchingWins.length,
@@ -367,8 +379,112 @@ const addCategory = (
   winningTrades: TradeAnalysis[],
   filter: CategoryFilter
 ) => {
-  const cat = createCategory(name, description, icon, patterns, losingTrades, winningTrades, filter);
+  // Auto-generate conditions from patterns
+  const conditions = patternsToConditions(patterns);
+  const cat = createCategory(name, description, icon, patterns, conditions, losingTrades, winningTrades, filter);
   if (cat) categories.push(cat);
+};
+
+// Convert human-readable patterns to structured conditions
+const patternsToConditions = (patterns: string[]): AnalysisCondition[] => {
+  return patterns.map(pattern => {
+    // Parse common pattern formats
+    const p = pattern.toLowerCase();
+    
+    // RSI conditions
+    if (p.includes('rsi > 70') || p === 'overbought') {
+      return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 70, description: 'RSI > 70' };
+    }
+    if (p.includes('rsi 60-70') || p.includes('rsi > 60')) {
+      return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 60, description: 'RSI > 60' };
+    }
+    if (p.includes('rsi < 30') || p === 'oversold') {
+      return { source: 'RSI', operator: 'lessThan', target: 'value', targetValue: 30, description: 'RSI < 30' };
+    }
+    if (p.includes('rsi < 50')) {
+      return { source: 'RSI', operator: 'lessThan', target: 'value', targetValue: 50, description: 'RSI < 50' };
+    }
+    if (p.includes('rsi > 50')) {
+      return { source: 'RSI', operator: 'greaterThan', target: 'value', targetValue: 50, description: 'RSI > 50' };
+    }
+    
+    // Price vs EMA
+    if (p.includes('price < ema200') || p.includes('below ema200')) {
+      return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 200, description: 'Price < EMA 200' };
+    }
+    if (p.includes('price < ema50') || p.includes('below ema50')) {
+      return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 50, description: 'Price < EMA 50' };
+    }
+    if (p.includes('price < ema100') || p.includes('below ema100')) {
+      return { source: 'price', operator: 'lessThan', target: 'EMA', targetValue: 100, description: 'Price < EMA 100' };
+    }
+    if (p.includes('below sma200') || p.includes('price < sma200')) {
+      return { source: 'price', operator: 'lessThan', target: 'SMA', targetValue: 200, description: 'Price < SMA 200' };
+    }
+    if (p.includes('>5% above ema21') || p.includes('overextended')) {
+      return { source: 'price', operator: 'greaterThan', target: 'EMA', targetValue: 21, description: 'Price far above EMA 21' };
+    }
+    if (p.includes('>5% above ema50')) {
+      return { source: 'price', operator: 'greaterThan', target: 'EMA', targetValue: 50, description: 'Price far above EMA 50' };
+    }
+    
+    // EMA crossovers
+    if (p.includes('ema8 < ema21') || p.includes('st bearish')) {
+      return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 21, description: 'EMA 8 < EMA 21' };
+    }
+    if (p.includes('ema50 < ema200') || p.includes('death cross')) {
+      return { source: 'EMA', operator: 'lessThan', target: 'EMA', targetValue: 200, description: 'EMA 50 < EMA 200 (Death Cross)' };
+    }
+    
+    // MACD
+    if (p.includes('macd < signal') || p.includes('macd bearish')) {
+      return { source: 'MACD_line', operator: 'lessThan', target: 'MACD_signal', description: 'MACD < Signal' };
+    }
+    if (p.includes('negative histogram')) {
+      return { source: 'MACD_histogram', operator: 'lessThan', target: 'value', targetValue: 0, description: 'MACD Histogram < 0' };
+    }
+    
+    // ADX
+    if (p.includes('adx < 25') || p.includes('no trend') || p === 'ranging') {
+      return { source: 'ADX', operator: 'lessThan', target: 'value', targetValue: 25, description: 'ADX < 25 (Ranging)' };
+    }
+    if (p.includes('adx bearish') || p.includes('-di > +di') || p.includes('trending bearish')) {
+      return { source: 'ADX', operator: 'lessThan', target: 'value', targetValue: 25, description: 'ADX Bearish Trend' };
+    }
+    
+    // Volume
+    if (p.includes('volume < 50%') || p.includes('very low') || p.includes('no conviction')) {
+      return { source: 'Volume', operator: 'lessThan', target: 'value', targetValue: 0.5, description: 'Volume < 50% avg' };
+    }
+    if (p.includes('volume < average') || p.includes('low volume')) {
+      return { source: 'Volume', operator: 'lessThan', target: 'value', targetValue: 1, description: 'Volume < Average' };
+    }
+    if (p.includes('volume > 2x') || p.includes('climax')) {
+      return { source: 'Volume', operator: 'greaterThan', target: 'value', targetValue: 2, description: 'Volume > 2x avg' };
+    }
+    if (p.includes('volume > 1.5x') || p.includes('high volume')) {
+      return { source: 'Volume', operator: 'greaterThan', target: 'value', targetValue: 1.5, description: 'Volume > 1.5x avg' };
+    }
+    
+    // Bollinger
+    if (p.includes('above upper bb') || p.includes('upper bb')) {
+      return { source: 'price', operator: 'greaterThan', target: 'BB_upper', description: 'Price > BB Upper' };
+    }
+    if (p.includes('below lower bb') || p.includes('lower bb')) {
+      return { source: 'price', operator: 'lessThan', target: 'BB_lower', description: 'Price < BB Lower' };
+    }
+    
+    // Supertrend
+    if (p.includes('st 10/3 bearish') || p.includes('st bearish') || p.includes('counter-trend')) {
+      return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: -1, description: 'Supertrend Bearish' };
+    }
+    if (p.includes('st bullish')) {
+      return { source: 'Supertrend', operator: 'equals', target: 'value', targetValue: 1, description: 'Supertrend Bullish' };
+    }
+    
+    // Generic - return the pattern as-is
+    return { source: 'info', operator: 'info', target: 'info', description: pattern };
+  });
 };
 
 const categorizeByPatterns = (

@@ -1,5 +1,5 @@
 const VALID_METHODS = ['set', 'add', 'delete', 'remove', 'update', 'clear', 'load', 'create', 'rename', 'reset',
-  'init', 'open', 'close', 'toggle', 'hide', 'append', 'start', 'stop', 'pause', 'resume', 'select', 'deselect', 'increment', 'decrement'];
+  'init', 'open', 'close', 'toggle', 'hide', 'append', 'start', 'stop', 'pause', 'resume', 'select', 'deselect', 'increment', 'decrement', 'enable', 'disable'];
 
 export function autoBind(instance: any): void {
 
