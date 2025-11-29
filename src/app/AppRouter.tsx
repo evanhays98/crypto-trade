@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { Home } from '@/features/home/Home';
 import { Marketplace } from '@/features/marketplace/Marketplace';
 import { StrategyFinder } from '@/features/strategyFinder/StrategyFinder';
+import { StrategyRunner } from '@/features/strategyRunner/StrategyRunner';
 import { Header } from '@/shared/components/Header';
 import { useSaveAppSettings } from '@/shared/globalStore/appSettings/useSaveAppSettings';
 
@@ -17,6 +18,7 @@ export const AppRouter = () => {
           <Route path="/" element={<Home />} />
           <Route path="/marketplace" element={<Marketplace />} />
           <Route path="/finder" element={<StrategyFinder />} />
+          <Route path="/runner" element={<StrategyRunner />} />
         </Routes>
       </main>
     </div>
