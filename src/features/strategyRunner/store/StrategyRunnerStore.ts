@@ -2,7 +2,6 @@ import { ObservableStore } from '@/shared/globalStore/store/ObservableStore';
 import { createStore } from '@/shared/globalStore/store';
 import { storesName } from '@/shared/globalStore/AppStoreConst';
 import { BinanceInterval } from '@/features/crypto/types/crypto';
-import { Strategy } from '@/features/strategy/types/strategyTypes';
 
 // ============= Types =============
 
@@ -10,8 +9,11 @@ export type SignalType = 'buy' | 'sell';
 
 export interface RunnerSignal {
   id: string;
+  runnerId: string;  // Which running strategy produced this signal
   strategyId: string;
   strategyName: string;
+  coinSymbol: string;
+  interval: BinanceInterval;
   type: SignalType;
   timestamp: number;
   price: number;
@@ -19,17 +21,19 @@ export interface RunnerSignal {
   dismissed: boolean;
 }
 
-export interface RunnerState {
+// Individual running strategy configuration
+export interface RunningStrategy {
+  id: string;
+  strategyId: string;
+  coinSymbol: string;
+  interval: BinanceInterval;
   isRunning: boolean;
-  selectedStrategyId: string | null;
-  selectedCoin: string | null;
-  selectedInterval: BinanceInterval;
-  signals: RunnerSignal[];
-  lastRefetchTime: number | null;
-  nextRefetchTime: number | null;
   currentPosition: 'none' | 'long' | 'short';
   entryPrice: number | null;
   entryTimestamp: number | null;
+  lastRefetchTime: number | null;
+  nextRefetchTime: number | null;
+  lastCheckedCandleTimestamp: number | null;
 }
 
 // ============= Interval to milliseconds mapping =============
@@ -48,62 +52,105 @@ export const INTERVAL_MS: Record<BinanceInterval, number> = {
 // ============= Strategy Runner Store =============
 
 export class StrategyRunnerStore extends ObservableStore {
-  isRunning: boolean = false;
-  selectedStrategyId: string | null = null;
-  selectedCoin: string | null = 'BTC';
-  selectedInterval: BinanceInterval = '15m';
+  // Multiple running strategies
+  runningStrategies: RunningStrategy[] = [];
+  
+  // All signals from all running strategies
   signals: RunnerSignal[] = [];
-  lastRefetchTime: number | null = null;
-  nextRefetchTime: number | null = null;
-  currentPosition: 'none' | 'long' | 'short' = 'none';
-  entryPrice: number | null = null;
-  entryTimestamp: number | null = null;
+  
+  // Selected runner for expanded view (null = grid view)
+  selectedRunnerId: string | null = null;
+
+  // ============= Running Strategy Management =============
+
+  addRunningStrategy(strategyId: string, coinSymbol: string, interval: BinanceInterval): string {
+    const id = `runner-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const newRunner: RunningStrategy = {
+      id,
+      strategyId,
+      coinSymbol,
+      interval,
+      isRunning: false,
+      currentPosition: 'none',
+      entryPrice: null,
+      entryTimestamp: null,
+      lastRefetchTime: null,
+      nextRefetchTime: null,
+      lastCheckedCandleTimestamp: null,
+    };
+    this.runningStrategies = [...this.runningStrategies, newRunner];
+    return id;
+  }
+
+  removeRunningStrategy(runnerId: string): void {
+    this.runningStrategies = this.runningStrategies.filter(r => r.id !== runnerId);
+    // Also remove signals from this runner
+    this.signals = this.signals.filter(s => s.runnerId !== runnerId);
+    // Clear selection if this was selected
+    if (this.selectedRunnerId === runnerId) {
+      this.selectedRunnerId = null;
+    }
+  }
+
+  updateRunningStrategy(runnerId: string, updates: Partial<RunningStrategy>): void {
+    this.runningStrategies = this.runningStrategies.map(r =>
+      r.id === runnerId ? { ...r, ...updates } : r
+    );
+  }
 
   // ============= Runner Control =============
 
-  startRunner(): void {
-    this.isRunning = true;
-    this.updateNextRefetchTime();
+  startRunner(runnerId: string): void {
+    const runner = this.runningStrategies.find(r => r.id === runnerId);
+    if (runner) {
+      this.updateRunningStrategy(runnerId, {
+        isRunning: true,
+        nextRefetchTime: this.calculateNextRefetchTime(runner.interval),
+      });
+    }
   }
 
-  stopRunner(): void {
-    this.isRunning = false;
-    this.nextRefetchTime = null;
+  stopRunner(runnerId: string): void {
+    this.updateRunningStrategy(runnerId, {
+      isRunning: false,
+      nextRefetchTime: null,
+    });
   }
 
-  // ============= Selection Methods =============
-
-  setSelectedStrategy(strategyId: string | null): void {
-    this.selectedStrategyId = strategyId;
-    // Reset position when changing strategy
-    this.resetPosition();
+  startAllRunners(): void {
+    this.runningStrategies = this.runningStrategies.map(r => ({
+      ...r,
+      isRunning: true,
+      nextRefetchTime: this.calculateNextRefetchTime(r.interval),
+    }));
   }
 
-  setSelectedCoin(coin: string): void {
-    this.selectedCoin = coin;
-    // Reset position when changing coin
-    this.resetPosition();
+  stopAllRunners(): void {
+    this.runningStrategies = this.runningStrategies.map(r => ({
+      ...r,
+      isRunning: false,
+      nextRefetchTime: null,
+    }));
   }
 
-  setSelectedInterval(interval: BinanceInterval): void {
-    this.selectedInterval = interval;
-    this.updateNextRefetchTime();
-    // Reset position when changing interval
-    this.resetPosition();
+  // ============= Selection =============
+
+  setSelectedRunner(runnerId: string | null): void {
+    this.selectedRunnerId = runnerId;
   }
 
   // ============= Position Management =============
 
-  resetPosition(): void {
-    this.currentPosition = 'none';
-    this.entryPrice = null;
-    this.entryTimestamp = null;
+  setPosition(runnerId: string, position: 'none' | 'long' | 'short', price: number | null, timestamp: number | null): void {
+    this.updateRunningStrategy(runnerId, {
+      currentPosition: position,
+      entryPrice: price,
+      entryTimestamp: timestamp,
+    });
   }
 
-  setPosition(position: 'none' | 'long' | 'short', price: number | null, timestamp: number | null): void {
-    this.currentPosition = position;
-    this.entryPrice = price;
-    this.entryTimestamp = timestamp;
+  resetPosition(runnerId: string): void {
+    this.setPosition(runnerId, 'none', null, null);
   }
 
   // ============= Signal Management =============
@@ -114,7 +161,7 @@ export class StrategyRunnerStore extends ObservableStore {
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       dismissed: false,
     };
-    this.signals = [newSignal, ...this.signals].slice(0, 100); // Keep last 100 signals
+    this.signals = [newSignal, ...this.signals].slice(0, 200); // Keep last 200 signals
   }
 
   dismissSignal(signalId: string): void {
@@ -127,32 +174,35 @@ export class StrategyRunnerStore extends ObservableStore {
     this.signals = [];
   }
 
-  // ============= Refetch Time Management =============
-
-  updateNextRefetchTime(): void {
-    if (!this.isRunning) {
-      this.nextRefetchTime = null;
-      return;
-    }
-
-    const intervalMs = INTERVAL_MS[this.selectedInterval];
-    const now = Date.now();
-    
-    // Calculate the current candle start time
-    const currentCandleStart = Math.floor(now / intervalMs) * intervalMs;
-    
-    // Next candle starts at currentCandleStart + intervalMs
-    // We want to refetch 5 seconds before that
-    const nextCandleStart = currentCandleStart + intervalMs;
-    const refetchTime = nextCandleStart - 5000; // 5 seconds before
-
-    // If refetch time is in the past (less than now), calculate for next candle
-    this.nextRefetchTime = refetchTime > now ? refetchTime : nextCandleStart + intervalMs - 5000;
+  clearRunnerSignals(runnerId: string): void {
+    this.signals = this.signals.filter(s => s.runnerId !== runnerId);
   }
 
-  setLastRefetchTime(time: number): void {
-    this.lastRefetchTime = time;
-    this.updateNextRefetchTime();
+  // ============= Refetch Time Management =============
+
+  calculateNextRefetchTime(interval: BinanceInterval): number {
+    const intervalMs = INTERVAL_MS[interval];
+    const now = Date.now();
+    const currentCandleStart = Math.floor(now / intervalMs) * intervalMs;
+    const nextCandleStart = currentCandleStart + intervalMs;
+    const refetchTime = nextCandleStart - 5000; // 5 seconds before
+    return refetchTime > now ? refetchTime : nextCandleStart + intervalMs - 5000;
+  }
+
+  setLastRefetchTime(runnerId: string, time: number): void {
+    const runner = this.runningStrategies.find(r => r.id === runnerId);
+    if (runner) {
+      this.updateRunningStrategy(runnerId, {
+        lastRefetchTime: time,
+        nextRefetchTime: runner.isRunning ? this.calculateNextRefetchTime(runner.interval) : null,
+      });
+    }
+  }
+
+  setLastCheckedCandle(runnerId: string, timestamp: number | null): void {
+    this.updateRunningStrategy(runnerId, {
+      lastCheckedCandleTimestamp: timestamp,
+    });
   }
 
   // ============= Computed Getters =============
@@ -161,9 +211,16 @@ export class StrategyRunnerStore extends ObservableStore {
     return this.signals.filter(s => !s.dismissed);
   }
 
-  getTimeUntilRefetch(): number | null {
-    if (!this.nextRefetchTime) return null;
-    return Math.max(0, this.nextRefetchTime - Date.now());
+  getRunnerSignals(runnerId: string): RunnerSignal[] {
+    return this.signals.filter(s => s.runnerId === runnerId);
+  }
+
+  getRunningCount(): number {
+    return this.runningStrategies.filter(r => r.isRunning).length;
+  }
+
+  getRunner(runnerId: string): RunningStrategy | undefined {
+    return this.runningStrategies.find(r => r.id === runnerId);
   }
 }
 

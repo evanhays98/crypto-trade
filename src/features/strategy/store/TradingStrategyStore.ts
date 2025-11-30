@@ -236,46 +236,54 @@ export class TradingStrategyStore extends ObservableStore {
   }
 
   updateSourceIndicatorParams(strategyId: string, conditionId: string, params: Record<string, number>): void {
+    const updateConditions = (conditions: StrategyCondition[]) => 
+      conditions.map(c => {
+        if (c.id !== conditionId || !c.source.indicator) return c;
+        return {
+          ...c,
+          source: {
+            ...c.source,
+            indicator: {
+              ...c.source.indicator,
+              params: { ...c.source.indicator.params, ...params },
+            },
+          },
+        };
+      });
+
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: s.entryConditions.map(c => {
-          if (c.id !== conditionId || !c.source.indicator) return c;
-          return {
-            ...c,
-            source: {
-              ...c.source,
-              indicator: {
-                ...c.source.indicator,
-                params: { ...c.source.indicator.params, ...params },
-              },
-            },
-          };
-        }),
+        entryConditions: updateConditions(s.entryConditions),
+        exitConditions: updateConditions(s.exitConditions),
       };
     });
   }
 
   updateSourceIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    const updateConditions = (conditions: StrategyCondition[]) => 
+      conditions.map(c => {
+        if (c.id !== conditionId || !c.source.indicator) return c;
+        return {
+          ...c,
+          source: {
+            ...c.source,
+            indicator: {
+              ...c.source.indicator,
+              field,
+            },
+            indicatorField: field,
+          },
+        };
+      });
+
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: s.entryConditions.map(c => {
-          if (c.id !== conditionId || !c.source.indicator) return c;
-          return {
-            ...c,
-            source: {
-              ...c.source,
-              indicator: {
-                ...c.source.indicator,
-                field,
-              },
-              indicatorField: field,
-            },
-          };
-        }),
+        entryConditions: updateConditions(s.entryConditions),
+        exitConditions: updateConditions(s.exitConditions),
       };
     });
   }
@@ -339,45 +347,53 @@ export class TradingStrategyStore extends ObservableStore {
   }
 
   updateTargetIndicatorParams(strategyId: string, conditionId: string, params: Record<string, number>): void {
+    const updateConditions = (conditions: StrategyCondition[]) => 
+      conditions.map(c => {
+        if (c.id !== conditionId || !c.target.indicator) return c;
+        return {
+          ...c,
+          target: {
+            ...c.target,
+            indicator: {
+              ...c.target.indicator,
+              params: { ...c.target.indicator.params, ...params },
+            },
+          },
+        };
+      });
+
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: s.entryConditions.map(c => {
-          if (c.id !== conditionId || !c.target.indicator) return c;
-          return {
-            ...c,
-            target: {
-              ...c.target,
-              indicator: {
-                ...c.target.indicator,
-                params: { ...c.target.indicator.params, ...params },
-              },
-            },
-          };
-        }),
+        entryConditions: updateConditions(s.entryConditions),
+        exitConditions: updateConditions(s.exitConditions),
       };
     });
   }
 
   updateTargetIndicatorField(strategyId: string, conditionId: string, field: StrategyIndicatorConfig['field']): void {
+    const updateConditions = (conditions: StrategyCondition[]) => 
+      conditions.map(c => {
+        if (c.id !== conditionId || !c.target.indicator) return c;
+        return {
+          ...c,
+          target: {
+            ...c.target,
+            indicator: {
+              ...c.target.indicator,
+              field,
+            },
+          },
+        };
+      });
+
     this.strategies = this.strategies.map(s => {
       if (s.id !== strategyId) return s;
       return {
         ...s,
-        entryConditions: s.entryConditions.map(c => {
-          if (c.id !== conditionId || !c.target.indicator) return c;
-          return {
-            ...c,
-            target: {
-              ...c.target,
-              indicator: {
-                ...c.target.indicator,
-                field,
-              },
-            },
-          };
-        }),
+        entryConditions: updateConditions(s.entryConditions),
+        exitConditions: updateConditions(s.exitConditions),
       };
     });
   }
