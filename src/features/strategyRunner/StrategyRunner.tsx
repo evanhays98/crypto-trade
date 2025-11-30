@@ -12,14 +12,26 @@ import { BinanceInterval, Coin, OHLCPoint } from '@/features/crypto/types/crypto
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { Strategy, Trade, TradeSignal } from '@/features/strategy/types/strategyTypes';
 import { runBacktest } from '@/features/strategy/services/strategyBacktest';
+import { calculateIndicator, IndicatorResult, IndicatorConfig, INDICATOR_DEFAULTS, IndicatorType, getNextColor, INDICATOR_COLORS } from '@/features/crypto/services/indicators';
 import { Loader } from '@/shared/components/Loader';
-import { BiPlay, BiStop, BiTrendingUp, BiTrendingDown, BiTime, BiRefresh, BiX, BiBell, BiZoomIn, BiZoomOut, BiReset, BiHistory } from 'react-icons/bi';
+import { BiPlay, BiStop, BiTrendingUp, BiTrendingDown, BiTime, BiRefresh, BiX, BiBell, BiZoomIn, BiZoomOut, BiReset, BiHistory, BiLineChart, BiPlus, BiTrash, BiShow, BiHide, BiCog } from 'react-icons/bi';
 
 // ============= Constants =============
 
 const INTERVALS: { label: string; value: BinanceInterval }[] = Object.entries(BINANCE_INTERVAL_CONFIG).map(
   ([value, config]) => ({ label: config.label, value: value as BinanceInterval })
 );
+
+const INDICATOR_LIST: { type: IndicatorType; label: string; description: string }[] = [
+  { type: 'sma', label: 'SMA', description: 'Simple Moving Average' },
+  { type: 'ema', label: 'EMA', description: 'Exponential Moving Average' },
+  { type: 'bollinger', label: 'Bollinger', description: 'Bollinger Bands' },
+  { type: 'supertrend', label: 'Supertrend', description: 'Supertrend Indicator' },
+  { type: 'rsi', label: 'RSI', description: 'Relative Strength Index' },
+  { type: 'macd', label: 'MACD', description: 'MACD Oscillator' },
+  { type: 'adx', label: 'ADX', description: 'Average Directional Index' },
+  { type: 'volumeSma', label: 'Volume SMA', description: 'Volume vs Moving Average' },
+];
 
 // ============= Helper Functions =============
 
@@ -59,6 +71,116 @@ const MIN_CANDLE_WIDTH = 3;
 const MAX_CANDLE_WIDTH = 30;
 const DEFAULT_CANDLE_WIDTH = 10;
 const MIN_VISIBLE_CANDLES = 20;
+
+// ============= Indicator Item Component =============
+
+interface IndicatorItemProps {
+  indicator: IndicatorConfig;
+  onUpdate: (id: string, params: Record<string, number>) => void;
+  onUpdateColor: (id: string, color: string) => void;
+  onToggleVisibility: (id: string) => void;
+  onRemove: (id: string) => void;
+}
+
+const IndicatorItem: React.FC<IndicatorItemProps> = ({
+  indicator,
+  onUpdate,
+  onUpdateColor,
+  onToggleVisibility,
+  onRemove,
+}) => {
+  const [showSettings, setShowSettings] = useState(false);
+  const defaults = INDICATOR_DEFAULTS[indicator.type];
+
+  return (
+    <div className="bg-slate-700/30 rounded-lg overflow-hidden">
+      <div className="flex items-center gap-2 px-2 py-1.5">
+        {/* Color indicator */}
+        <div 
+          className="w-3 h-3 rounded-full flex-shrink-0"
+          style={{ backgroundColor: indicator.color }}
+        />
+        
+        {/* Label */}
+        <span className="text-xs font-medium text-white flex-1 truncate">
+          {defaults.label}
+          <span className="text-white/40 ml-1">
+            ({Object.values(indicator.params).join(', ')})
+          </span>
+        </span>
+        
+        {/* Actions */}
+        <button
+          type="button"
+          onClick={() => onToggleVisibility(indicator.id)}
+          className="p-1 text-white/40 hover:text-white transition-colors"
+          title={indicator.visible ? 'Hide' : 'Show'}
+        >
+          {indicator.visible ? <BiShow size={14} /> : <BiHide size={14} />}
+        </button>
+        
+        <button
+          type="button"
+          onClick={() => setShowSettings(!showSettings)}
+          className={cn(
+            'p-1 transition-colors',
+            showSettings ? 'text-blue-400' : 'text-white/40 hover:text-white'
+          )}
+          title="Settings"
+        >
+          <BiCog size={14} />
+        </button>
+        
+        <button
+          type="button"
+          onClick={() => onRemove(indicator.id)}
+          className="p-1 text-white/40 hover:text-red-400 transition-colors"
+          title="Remove"
+        >
+          <BiX size={14} />
+        </button>
+      </div>
+      
+      {/* Settings panel */}
+      {showSettings && (
+        <div className="px-2 pb-2 pt-1 border-t border-white/5 space-y-2">
+          {/* Parameters */}
+          {Object.entries(indicator.params).map(([key, value]) => (
+            <div key={key} className="flex items-center gap-2">
+              <label className="text-[10px] text-white/50 w-16 capitalize">{key}</label>
+              <input
+                type="number"
+                value={value}
+                onChange={(e) => onUpdate(indicator.id, { [key]: Number(e.target.value) })}
+                className="flex-1 px-2 py-0.5 text-xs bg-slate-600/50 text-white rounded border border-white/10 focus:border-blue-500/50 outline-none"
+                min={1}
+              />
+            </div>
+          ))}
+          
+          {/* Color picker */}
+          <div className="flex items-center gap-2">
+            <label className="text-[10px] text-white/50 w-16">Color</label>
+            <div className="flex gap-1 flex-wrap">
+              {INDICATOR_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => onUpdateColor(indicator.id, color)}
+                  className={cn(
+                    'w-4 h-4 rounded-full transition-transform',
+                    indicator.color === color && 'ring-2 ring-white ring-offset-1 ring-offset-slate-800'
+                  )}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ============= Notification Toast Component =============
 
@@ -741,6 +863,7 @@ interface CandlestickChartProps {
   currentPosition?: 'none' | 'long' | 'short';
   entryPrice?: number | null;
   entryTimestamp?: number | null;
+  indicatorResults?: IndicatorResult[];
 }
 
 const drawCandlestickChart = (
@@ -754,19 +877,38 @@ const drawCandlestickChart = (
   historicalTrades?: Trade[],
   currentPosition?: 'none' | 'long' | 'short',
   entryPrice?: number | null,
-  entryTimestamp?: number | null
+  entryTimestamp?: number | null,
+  indicatorResults?: IndicatorResult[]
 ) => {
+  // Separate overlay vs panel indicators
+  const overlayIndicators = (indicatorResults || []).filter((r) => r.isOverlay && r.config.visible);
+  const panelIndicators = (indicatorResults || []).filter((r) => !r.isOverlay && r.config.visible);
+  
+  // Calculate panel heights for non-overlay indicators (RSI, MACD, etc.)
+  const panelHeight = panelIndicators.length > 0 ? 100 : 0;
+  const mainChartHeight = height - panelHeight;
+
   const padding = { top: 20, right: 70, bottom: 30, left: 10 };
   const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
+  const chartHeight = mainChartHeight - padding.top - padding.bottom;
 
   const { visibleStartIndex, visibleEndIndex, candleWidth } = viewState;
   const visibleData = ohlcData.slice(visibleStartIndex, visibleEndIndex + 1);
 
   if (visibleData.length === 0) return;
 
-  // Calculate price range
+  // Calculate price range including overlay indicators
   const visiblePrices = visibleData.flatMap((c) => [c.high, c.low]);
+  
+  // Include overlay indicator values in price range
+  overlayIndicators.forEach((indicator) => {
+    const visibleValues = indicator.values.slice(visibleStartIndex, visibleEndIndex + 1);
+    visibleValues.forEach((v) => {
+      if (v.value !== null) visiblePrices.push(v.value);
+      if (v.upper !== undefined && v.upper !== null) visiblePrices.push(v.upper);
+      if (v.lower !== undefined && v.lower !== null) visiblePrices.push(v.lower);
+    });
+  });
   const minPrice = Math.min(...visiblePrices);
   const maxPrice = Math.max(...visiblePrices);
   const priceRange = maxPrice - minPrice || 1;
@@ -801,6 +943,101 @@ const drawCandlestickChart = (
     ctx.font = '10px system-ui';
     ctx.textAlign = 'left';
     ctx.fillText(formatPrice(price), width - padding.right + 8, y + 3);
+  });
+
+  // Draw overlay indicators BEFORE candlesticks (so candles are on top)
+  overlayIndicators.forEach((indicator) => {
+    const values = indicator.values;
+    const color = indicator.config.color;
+    
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([]);
+    
+    // Draw main line
+    ctx.beginPath();
+    let started = false;
+    
+    for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+      const value = values[i];
+      if (value && value.value !== null) {
+        const x = getX(i);
+        const y = getY(value.value);
+        
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+    }
+    ctx.stroke();
+    
+    // Draw upper/lower bands (Bollinger)
+    if (values[0]?.upper !== undefined) {
+      // Upper band
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      started = false;
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.upper !== undefined && value.upper !== null) {
+          const x = getX(i);
+          const y = getY(value.upper);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      
+      // Lower band
+      ctx.beginPath();
+      started = false;
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.lower !== undefined && value.lower !== null) {
+          const x = getX(i);
+          const y = getY(value.lower);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    
+    // Supertrend coloring
+    if (values[0]?.direction !== undefined) {
+      ctx.lineWidth = 2;
+      let currentDirection = values[visibleStartIndex]?.direction;
+      ctx.beginPath();
+      started = false;
+      
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const value = values[i];
+        if (value && value.value !== null) {
+          const x = getX(i);
+          const y = getY(value.value);
+          
+          if (value.direction !== currentDirection) {
+            ctx.stroke();
+            ctx.strokeStyle = value.direction === 'up' ? '#22c55e' : '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            currentDirection = value.direction;
+          } else {
+            if (!started) {
+              ctx.strokeStyle = currentDirection === 'up' ? '#22c55e' : '#ef4444';
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+        }
+      }
+      ctx.stroke();
+    }
   });
 
   // Draw candlesticks
@@ -1001,10 +1238,189 @@ const drawCandlestickChart = (
     if (actualIndex < ohlcData.length) {
       const x = getX(actualIndex);
       if (x >= padding.left && x <= width - padding.right) {
-        ctx.fillText(formatDate(ohlcData[actualIndex].timestamp, interval), x, height - 8);
+        ctx.fillText(formatDate(ohlcData[actualIndex].timestamp, interval), x, mainChartHeight - 8);
       }
     }
   });
+
+  // Draw panel indicators (RSI, MACD, ADX, etc.) in separate panel below main chart
+  if (panelIndicators.length > 0 && panelHeight > 0) {
+    const panelTop = mainChartHeight;
+    const panelPadding = { top: 15, bottom: 5 };
+    const panelChartHeight = panelHeight - panelPadding.top - panelPadding.bottom;
+    
+    // Panel background
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, panelTop, width, panelHeight);
+    
+    // Panel separator line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, panelTop);
+    ctx.lineTo(width, panelTop);
+    ctx.stroke();
+    
+    panelIndicators.forEach((indicator) => {
+      const values = indicator.values;
+      const color = indicator.config.color;
+      const type = indicator.config.type;
+      
+      // Determine Y range for this indicator
+      let minVal = Infinity, maxVal = -Infinity;
+      
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const v = values[i];
+        if (v) {
+          if (v.value !== null) { minVal = Math.min(minVal, v.value); maxVal = Math.max(maxVal, v.value); }
+          if (v.signal !== undefined && v.signal !== null) { minVal = Math.min(minVal, v.signal); maxVal = Math.max(maxVal, v.signal); }
+          if (v.plusDI !== undefined && v.plusDI !== null) { minVal = Math.min(minVal, v.plusDI); maxVal = Math.max(maxVal, v.plusDI); }
+          if (v.minusDI !== undefined && v.minusDI !== null) { minVal = Math.min(minVal, v.minusDI); maxVal = Math.max(maxVal, v.minusDI); }
+        }
+      }
+      
+      // Special handling for RSI (0-100 range)
+      if (type === 'rsi') { minVal = 0; maxVal = 100; }
+      
+      const valRange = maxVal - minVal || 1;
+      const getPanelY = (val: number) => panelTop + panelPadding.top + panelChartHeight - ((val - minVal) / valRange) * panelChartHeight;
+      
+      // Draw RSI overbought/oversold lines
+      if (type === 'rsi') {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        
+        // 70 line (overbought)
+        ctx.beginPath();
+        ctx.moveTo(padding.left, getPanelY(70));
+        ctx.lineTo(width - padding.right, getPanelY(70));
+        ctx.stroke();
+        
+        // 30 line (oversold)
+        ctx.beginPath();
+        ctx.moveTo(padding.left, getPanelY(30));
+        ctx.lineTo(width - padding.right, getPanelY(30));
+        ctx.stroke();
+        
+        // 50 line (middle)
+        ctx.beginPath();
+        ctx.moveTo(padding.left, getPanelY(50));
+        ctx.lineTo(width - padding.right, getPanelY(50));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      
+      // Draw ADX reference lines
+      if (type === 'adx') {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        
+        // 25 line (trend threshold)
+        if (maxVal >= 25) {
+          ctx.beginPath();
+          ctx.moveTo(padding.left, getPanelY(25));
+          ctx.lineTo(width - padding.right, getPanelY(25));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      
+      // Draw main line
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let started = false;
+      
+      for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+        const v = values[i];
+        if (v && v.value !== null) {
+          const x = getX(i);
+          const y = getPanelY(v.value);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        }
+      }
+      ctx.stroke();
+      
+      // Draw signal line for MACD
+      if (type === 'macd' && values[0]?.signal !== undefined) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        started = false;
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const v = values[i];
+          if (v && v.signal !== null) {
+            const x = getX(i);
+            const y = getPanelY(v.signal!);
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+        
+        // Draw histogram
+        const zeroY = getPanelY(0);
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const v = values[i];
+          if (v && v.histogram !== null && v.histogram !== undefined) {
+            const x = getX(i);
+            const y = getPanelY(v.histogram);
+            ctx.fillStyle = v.histogram >= 0 ? 'rgba(34, 197, 94, 0.5)' : 'rgba(239, 68, 68, 0.5)';
+            const barWidth = Math.max(1, candleWidth * 0.6);
+            ctx.fillRect(x - barWidth / 2, Math.min(y, zeroY), barWidth, Math.abs(y - zeroY));
+          }
+        }
+      }
+      
+      // Draw +DI/-DI lines for ADX
+      if (type === 'adx' && values[0]?.plusDI !== undefined) {
+        // +DI (green)
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        started = false;
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const v = values[i];
+          if (v && v.plusDI !== null) {
+            const x = getX(i);
+            const y = getPanelY(v.plusDI!);
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+        
+        // -DI (red)
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath();
+        started = false;
+        for (let i = visibleStartIndex; i <= visibleEndIndex; i++) {
+          const v = values[i];
+          if (v && v.minusDI !== null) {
+            const x = getX(i);
+            const y = getPanelY(v.minusDI!);
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+        }
+        ctx.stroke();
+      }
+      
+      // Indicator label
+      ctx.fillStyle = color;
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'left';
+      const label = INDICATOR_DEFAULTS[type]?.label || type.toUpperCase();
+      ctx.fillText(label, padding.left + 5, panelTop + 12);
+      
+      // Current value
+      const lastValue = values[visibleEndIndex];
+      if (lastValue && lastValue.value !== null) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.font = '10px system-ui';
+        ctx.fillText(lastValue.value.toFixed(2), padding.left + 50, panelTop + 12);
+      }
+    });
+  }
 
   // Draw crosshair
   if (crosshair && crosshair.x >= padding.left && crosshair.x <= width - padding.right) {
@@ -1081,6 +1497,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
   currentPosition,
   entryPrice,
   entryTimestamp,
+  indicatorResults,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1137,9 +1554,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       historicalTrades,
       currentPosition,
       entryPrice,
-      entryTimestamp
+      entryTimestamp,
+      indicatorResults
     );
-  }, [ohlcData, interval, viewState, crosshair, historicalTrades, currentPosition, entryPrice, entryTimestamp]);
+  }, [ohlcData, interval, viewState, crosshair, historicalTrades, currentPosition, entryPrice, entryTimestamp, indicatorResults]);
 
   // Zoom handler
   const handleZoom = useCallback((delta: number) => {
@@ -1360,8 +1778,63 @@ export const StrategyRunner: React.FC = () => {
     entryTimestamp,
   } = runnerStore;
 
+  // Indicator state
+  const [indicators, setIndicators] = useState<IndicatorConfig[]>([]);
+  const [isIndicatorMenuOpen, setIsIndicatorMenuOpen] = useState(false);
+
+  // Close indicator menu when clicking outside
+  useEffect(() => {
+    if (!isIndicatorMenuOpen) return;
+    const handleClickOutside = () => setIsIndicatorMenuOpen(false);
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [isIndicatorMenuOpen]);
+
   // OHLC data query
   const { data: ohlcData = [], refetch, isLoading, isFetching } = useOHLCQuery(selectedCoin, selectedInterval);
+
+  // Calculate indicator results
+  const indicatorResults = useMemo<IndicatorResult[]>(() => {
+    if (!ohlcData || ohlcData.length === 0) return [];
+    return indicators.map((config) => calculateIndicator(ohlcData, config));
+  }, [ohlcData, indicators]);
+
+  // Indicator management functions
+  const addIndicator = useCallback((type: IndicatorType) => {
+    const defaults = INDICATOR_DEFAULTS[type];
+    const usedColors = indicators.map((i) => i.color);
+    
+    const newIndicator: IndicatorConfig = {
+      id: `${type}-${Date.now()}`,
+      type,
+      params: { ...defaults.params },
+      color: getNextColor(usedColors),
+      visible: true,
+    };
+    
+    setIndicators((prev) => [...prev, newIndicator]);
+    setIsIndicatorMenuOpen(false);
+  }, [indicators]);
+
+  const removeIndicator = useCallback((id: string) => {
+    setIndicators((prev) => prev.filter((i) => i.id !== id));
+  }, []);
+
+  const toggleIndicatorVisibility = useCallback((id: string) => {
+    setIndicators((prev) => prev.map((i) => i.id === id ? { ...i, visible: !i.visible } : i));
+  }, []);
+
+  const updateIndicatorParams = useCallback((id: string, params: Record<string, number>) => {
+    setIndicators((prev) => prev.map((i) => i.id === id ? { ...i, params: { ...i.params, ...params } } : i));
+  }, []);
+
+  const updateIndicatorColor = useCallback((id: string, color: string) => {
+    setIndicators((prev) => prev.map((i) => i.id === id ? { ...i, color } : i));
+  }, []);
+
+  const clearAllIndicators = useCallback(() => {
+    setIndicators([]);
+  }, []);
 
   // Get selected strategy
   const selectedStrategy = useMemo(
@@ -1513,10 +1986,91 @@ export const StrategyRunner: React.FC = () => {
     <div className="h-full flex flex-col p-4 gap-4 overflow-hidden">
       {/* Main Content */}
       <div className="flex-1 flex gap-4 min-h-0">
-        {/* Chart Area */}
-        <div className="flex-1 flex flex-col min-w-0">
-          {/* Header with coin info and controls */}
-          <div className="flex items-start justify-between mb-4">
+        {/* Chart Area - with left sidebar for indicators */}
+        <div className="flex-1 bg-slate-800/50 rounded-xl border border-white/10 flex overflow-hidden min-w-0">
+          {/* Left Sidebar - Indicator Panel */}
+          <div className="w-48 flex-shrink-0 border-r border-white/10 p-3 flex flex-col">
+            <div className="flex flex-col gap-2 flex-1 overflow-y-auto">
+              {/* Header with Add button */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white/60">Indicators</span>
+                <div className="flex items-center gap-1">
+                  {indicators.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllIndicators}
+                      className="p-1 text-white/40 hover:text-red-400 transition-colors"
+                      title="Clear All"
+                    >
+                      <BiTrash size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setIsIndicatorMenuOpen(!isIndicatorMenuOpen); }}
+                    className={cn(
+                      'p-1 rounded transition-colors',
+                      isIndicatorMenuOpen ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white hover:bg-white/10'
+                    )}
+                    title="Add Indicator"
+                  >
+                    <BiPlus size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Add indicator menu */}
+              {isIndicatorMenuOpen && (
+                <div className="bg-slate-700/50 rounded-lg border border-white/10 overflow-hidden">
+                  {INDICATOR_LIST.map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => addIndicator(item.type)}
+                      className="w-full flex items-center gap-2 px-3 py-2 hover:bg-white/5 transition-colors text-left"
+                    >
+                      <div 
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: INDICATOR_DEFAULTS[item.type].color }}
+                      />
+                      <div className="flex-1">
+                        <div className="text-xs font-medium text-white">{item.label}</div>
+                        <div className="text-[10px] text-white/40">{item.description}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Active indicators list */}
+              {indicators.length > 0 && (
+                <div className="space-y-1">
+                  {indicators.map((indicator) => (
+                    <IndicatorItem
+                      key={indicator.id}
+                      indicator={indicator}
+                      onUpdate={updateIndicatorParams}
+                      onUpdateColor={updateIndicatorColor}
+                      onToggleVisibility={toggleIndicatorVisibility}
+                      onRemove={removeIndicator}
+                    />
+                  ))}
+                </div>
+              )}
+              
+              {/* Empty state */}
+              {indicators.length === 0 && !isIndicatorMenuOpen && (
+                <div className="text-[10px] text-white/30 text-center py-2">
+                  Click + to add indicators
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Main Chart Area */}
+          <div className="flex-1 flex flex-col p-5 min-w-0">
+            {/* Header with coin info and controls */}
+            <div className="flex items-start justify-between mb-4">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 {selectedCoinInfo?.image && (
@@ -1616,7 +2170,9 @@ export const StrategyRunner: React.FC = () => {
             currentPosition={currentPosition}
             entryPrice={entryPrice}
             entryTimestamp={entryTimestamp}
+            indicatorResults={indicatorResults}
           />
+          </div>
         </div>
 
         {/* Signals Panel */}
