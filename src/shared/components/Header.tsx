@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/shared/utils/cn';
-import { BiLineChart, BiStore, BiSearch, BiPlayCircle } from 'react-icons/bi';
+import { BiLineChart, BiStore, BiSearch, BiPlayCircle, BiGridAlt } from 'react-icons/bi';
 
 export const Header: React.FC = () => {
   return (
@@ -22,6 +22,21 @@ export const Header: React.FC = () => {
         >
           <BiLineChart size={18} />
           Chart
+        </NavLink>
+        
+        <NavLink
+          to="/signal-grid"
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+              isActive
+                ? 'bg-blue-500/20 text-blue-400'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
+            )
+          }
+        >
+          <BiGridAlt size={18} />
+          Signal Grid
         </NavLink>
         
         <NavLink

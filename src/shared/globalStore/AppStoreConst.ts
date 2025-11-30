@@ -9,4 +9,5 @@ export const storesName = {
   StrategyRunner: 'StrategyRunner',
   GridStrategy: 'GridStrategy',
   CustomGridStrategy: 'CustomGridStrategy',
+  SignalGridStrategy: 'SignalGridStrategy',
 };
