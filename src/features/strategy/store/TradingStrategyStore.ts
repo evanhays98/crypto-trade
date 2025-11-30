@@ -89,6 +89,7 @@ export class TradingStrategyStore extends ObservableStore {
       takeProfitPercent: 5,
       stopLossPercent: 2,
       trailingStopPercent: null,
+      allowMultipleOpenTrades: false,
       enabled: true,
     };
     this.strategies = [...this.strategies, newStrategy];
@@ -119,6 +120,7 @@ export class TradingStrategyStore extends ObservableStore {
       takeProfitPercent: strategyData.takeProfitPercent,
       stopLossPercent: strategyData.stopLossPercent,
       trailingStopPercent: strategyData.trailingStopPercent,
+      allowMultipleOpenTrades: strategyData.allowMultipleOpenTrades ?? false,
       enabled: true,
     };
     
@@ -684,6 +686,12 @@ export class TradingStrategyStore extends ObservableStore {
   updateTrailingStopPercent(strategyId: string, value: number | null): void {
     this.strategies = this.strategies.map(s => 
       s.id === strategyId ? { ...s, trailingStopPercent: value } : s
+    );
+  }
+
+  updateAllowMultipleOpenTrades(strategyId: string, value: boolean): void {
+    this.strategies = this.strategies.map(s => 
+      s.id === strategyId ? { ...s, allowMultipleOpenTrades: value } : s
     );
   }
 

@@ -448,7 +448,9 @@ export const runBacktest = (
   // Calculate all indicators needed for the strategy
   const indicatorMap = calculateStrategyIndicators(strategy, ohlcData);
   
-  let openTrade: Trade | null = null;
+  // Support for multiple open trades when allowMultipleOpenTrades is true
+  const allowMultiple = strategy.allowMultipleOpenTrades ?? false;
+  let openTrades: Trade[] = [];
   let equity = 100; // Start with 100%
   let lastTradeExitIndex: number | null = null;  // Track for cooldown
   
@@ -459,67 +461,82 @@ export const runBacktest = (
     // Skip if not enough history for indicators
     if (index < 50) continue;
     
-    // Track equity curve
-    if (openTrade) {
-      const currentPnl = strategy.direction === 'long'
-        ? ((ohlc.close - openTrade.entryPrice) / openTrade.entryPrice) * 100
-        : ((openTrade.entryPrice - ohlc.close) / openTrade.entryPrice) * 100;
+    // Track equity curve - calculate unrealized PnL from all open trades
+    if (openTrades.length > 0) {
+      const unrealizedPnl = openTrades.reduce((total, trade) => {
+        const pnl = strategy.direction === 'long'
+          ? ((ohlc.close - trade.entryPrice) / trade.entryPrice) * 100
+          : ((trade.entryPrice - ohlc.close) / trade.entryPrice) * 100;
+        return total + (equity * pnl / 100 / (allowMultiple ? openTrades.length : 1));
+      }, 0);
       
       equityCurve.push({
         timestamp: ohlc.timestamp,
-        equity: equity + (equity * currentPnl / 100),
+        equity: equity + unrealizedPnl,
       });
     } else {
       equityCurve.push({ timestamp: ohlc.timestamp, equity });
     }
     
-    // Check for exit first if we have an open trade
-    if (openTrade) {
-      const exitCheck = checkExitConditions(openTrade, strategy, ohlcData, indicatorMap, index);
-      
-      if (exitCheck.shouldExit) {
-        // Close the trade
-        const pnlPercent = strategy.direction === 'long'
-          ? ((exitCheck.exitPrice - openTrade.entryPrice) / openTrade.entryPrice) * 100
-          : ((openTrade.entryPrice - exitCheck.exitPrice) / openTrade.entryPrice) * 100;
-        
-        // Determine trade status - indeterminate if both TP and SL could be hit on same candle
-        const tradeStatus: TradeStatus = exitCheck.isIndeterminate
-          ? 'indeterminate'
-          : pnlPercent >= 0 ? 'closed_profit' : 'closed_loss';
-        
-        const closedTrade: Trade = {
-          ...openTrade,
-          exitIndex: index,
-          exitTimestamp: ohlc.timestamp,
-          exitPrice: exitCheck.exitPrice,
-          exitReason: exitCheck.reason,
-          exitConditionId: exitCheck.exitConditionId,
-          pnlPercent: exitCheck.isIndeterminate ? undefined : pnlPercent,
-          pnlAbsolute: exitCheck.isIndeterminate ? undefined : exitCheck.exitPrice - openTrade.entryPrice,
-          status: tradeStatus,
-        };
-        
-        trades.push(closedTrade);
-        equity = equity + (equity * pnlPercent / 100);
-        lastTradeExitIndex = index;  // Track for cooldown
-        
-        // Add exit signal
-        signals.push({
-          index,
-          timestamp: ohlc.timestamp,
-          price: exitCheck.exitPrice,
-          type: strategy.direction === 'long' ? 'exit_long' : 'exit_short',
-          strategyName: strategy.name,
-        });
-        
-        openTrade = null;
-      }
-    }
+    // Check for exits on all open trades
+    const tradesToClose: { trade: Trade; exitCheck: ExitCheckResult }[] = [];
     
-    // Check for entry if no open trade
-    if (!openTrade && checkEntryConditions(strategy, ohlcData, indicatorMap, index, lastTradeExitIndex)) {
-      openTrade = {
+    openTrades.forEach(trade => {
+      const exitCheck = checkExitConditions(trade, strategy, ohlcData, indicatorMap, index);
+      if (exitCheck.shouldExit) {
+        tradesToClose.push({ trade, exitCheck });
+      }
+    });
+    
+    // Process closed trades
+    tradesToClose.forEach(({ trade, exitCheck }) => {
+      const pnlPercent = strategy.direction === 'long'
+        ? ((exitCheck.exitPrice - trade.entryPrice) / trade.entryPrice) * 100
+        : ((trade.entryPrice - exitCheck.exitPrice) / trade.entryPrice) * 100;
+      
+      // Determine trade status - indeterminate if both TP and SL could be hit on same candle
+      const tradeStatus: TradeStatus = exitCheck.isIndeterminate
+        ? 'indeterminate'
+        : pnlPercent >= 0 ? 'closed_profit' : 'closed_loss';
+      
+      const closedTrade: Trade = {
+        ...trade,
+        exitIndex: index,
+        exitTimestamp: ohlc.timestamp,
+        exitPrice: exitCheck.exitPrice,
+        exitReason: exitCheck.reason,
+        exitConditionId: exitCheck.exitConditionId,
+        pnlPercent: exitCheck.isIndeterminate ? undefined : pnlPercent,
+        pnlAbsolute: exitCheck.isIndeterminate ? undefined : exitCheck.exitPrice - trade.entryPrice,
+        status: tradeStatus,
+      };
+      
+      trades.push(closedTrade);
+      // Adjust equity proportionally when multiple trades are allowed
+      const equityAdjustment = allowMultiple && openTrades.length > 1
+        ? (equity * pnlPercent / 100) / openTrades.length
+        : equity * pnlPercent / 100;
+      equity = equity + equityAdjustment;
+      lastTradeExitIndex = index;  // Track for cooldown
+      
+      // Add exit signal
+      signals.push({
+        index,
+        timestamp: ohlc.timestamp,
+        price: exitCheck.exitPrice,
+        type: strategy.direction === 'long' ? 'exit_long' : 'exit_short',
+        strategyName: strategy.name,
+      });
+    });
+    
+    // Remove closed trades from open trades array
+    const closedTradeIds = new Set(tradesToClose.map(({ trade }) => trade.id));
+    openTrades = openTrades.filter(trade => !closedTradeIds.has(trade.id));
+    
+    // Check for entry - allow if no open trades OR if multiple trades are allowed
+    const canOpenNewTrade = openTrades.length === 0 || allowMultiple;
+    if (canOpenNewTrade && checkEntryConditions(strategy, ohlcData, indicatorMap, index, lastTradeExitIndex)) {
+      const newTrade: Trade = {
         id: uuidv4(),
         strategyId: strategy.id,
         direction: strategy.direction,
@@ -528,6 +545,8 @@ export const runBacktest = (
         entryPrice: ohlc.close,
         status: 'open',
       };
+      
+      openTrades = [...openTrades, newTrade];
       
       // Add entry signal
       signals.push({
@@ -540,21 +559,21 @@ export const runBacktest = (
     }
   }
   
-  // Close any remaining open trade at end of data
-  if (openTrade) {
+  // Close any remaining open trades at end of data
+  openTrades.forEach(trade => {
     const lastOhlc = ohlcData[ohlcData.length - 1];
     const pnlPercent = strategy.direction === 'long'
-      ? ((lastOhlc.close - openTrade.entryPrice) / openTrade.entryPrice) * 100
-      : ((openTrade.entryPrice - lastOhlc.close) / openTrade.entryPrice) * 100;
+      ? ((lastOhlc.close - trade.entryPrice) / trade.entryPrice) * 100
+      : ((trade.entryPrice - lastOhlc.close) / trade.entryPrice) * 100;
     
     trades.push({
-      ...openTrade,
+      ...trade,
       exitIndex: ohlcData.length - 1,
       exitTimestamp: lastOhlc.timestamp,
       exitPrice: lastOhlc.close,
       exitReason: 'end_of_data',
       pnlPercent,
-      pnlAbsolute: lastOhlc.close - openTrade.entryPrice,
+      pnlAbsolute: lastOhlc.close - trade.entryPrice,
       status: pnlPercent >= 0 ? 'closed_profit' : 'closed_loss',
     });
     
@@ -565,7 +584,7 @@ export const runBacktest = (
       type: strategy.direction === 'long' ? 'exit_long' : 'exit_short',
       strategyName: strategy.name,
     });
-  }
+  });
   
   // Calculate stats
   const stats = calculateStats(trades);

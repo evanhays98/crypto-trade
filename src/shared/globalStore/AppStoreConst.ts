@@ -8,4 +8,5 @@ export const storesName = {
   TradingStrategy: 'TradingStrategy',
   StrategyRunner: 'StrategyRunner',
   GridStrategy: 'GridStrategy',
+  CustomGridStrategy: 'CustomGridStrategy',
 };

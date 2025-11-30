@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from 'react-query';
-import { fetchCoinList, fetchOHLCData, fetchPriceHistory, fetchOlderOHLCData } from '@/features/crypto/services/cryptoApi';
+import { fetchCoinList, fetchCoinMarketData, fetchOHLCData, fetchPriceHistory, fetchOlderOHLCData } from '@/features/crypto/services/cryptoApi';
 import { CandleInterval, TimeRange } from '@/features/crypto/types/crypto';
 import { useCallback } from 'react';
 
@@ -53,4 +53,15 @@ export const useOHLCQuery = (coinSymbol: string | null, candleInterval: CandleIn
     ...query,
     loadMoreHistory,
   };
+};
+
+export const useCoinMarketDataQuery = (coinId: string | null) => {
+  return useQuery({
+    queryKey: ['coinMarketData', coinId],
+    queryFn: () => fetchCoinMarketData(coinId!),
+    enabled: !!coinId,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    cacheTime: 30 * 60 * 1000, // 30 minutes
+    refetchOnWindowFocus: false,
+  });
 };

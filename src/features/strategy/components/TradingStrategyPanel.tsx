@@ -600,6 +600,7 @@ const StrategyCard: React.FC<StrategyCardProps> = ({
     updateTakeProfitPercent,
     updateStopLossPercent,
     updateTrailingStopPercent,
+    updateAllowMultipleOpenTrades,
   } = useTradingStrategyStoreFn();
 
   const stats = result?.stats;
@@ -759,6 +760,22 @@ const StrategyCard: React.FC<StrategyCardProps> = ({
                 <span className="text-[10px] text-white/40">%</span>
               </div>
             </div>
+          </div>
+
+          {/* Allow Multiple Open Trades */}
+          <div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={strategy.allowMultipleOpenTrades ?? false}
+                onChange={(e) => updateAllowMultipleOpenTrades(strategy.id, e.target.checked)}
+                className="w-3 h-3"
+              />
+              <span className="text-[10px] text-white/60">Allow multiple open trades</span>
+            </div>
+            <p className="text-[9px] text-white/30 mt-1 ml-5">
+              Open new trades even when previous trades are still waiting for exit
+            </p>
           </div>
 
           {/* Signal-based Exit Conditions */}

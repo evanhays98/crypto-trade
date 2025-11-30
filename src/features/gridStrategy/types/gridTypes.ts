@@ -1,6 +1,7 @@
 // ============= Grid Trading Strategy Types =============
 
 export type GridMode = 'arithmetic' | 'geometric';
+export type GridStrategyType = 'standard' | 'custom';
 
 /**
  * Grid Trading Configuration
@@ -29,6 +30,63 @@ export interface GridConfig {
   // State
   enabled: boolean;
   createdAt: number;
+}
+
+/**
+ * Custom Grid Configuration
+ * 
+ * Instead of fixed price range, uses percentage-based grid spacing
+ * from max price down to a minimum threshold.
+ */
+export interface CustomGridConfig {
+  id: string;
+  name: string;
+  
+  // Grid structure (percentage-based)
+  gridSpacingPercent: number;  // Spacing between grid lines (e.g., 1 = 1%)
+  stopAtPercent: number;       // Stop creating grids at X% of max price (e.g., 10 = 10%)
+  
+  // Investment
+  totalInvestment: number;     // Total amount in quote currency (USDT)
+  
+  // Fees (per trade, one-way)
+  feePercent: number;          // Trading fee % (e.g., 0.1 for Binance, 0.4 for Coinbase)
+  
+  // Stop Loss
+  stopLossEnabled: boolean;    // Whether stop loss is active
+  stopLossPercent: number;     // Stop loss % below buy price (e.g., 5 = sell if -5%)
+  
+  // State
+  enabled: boolean;
+  createdAt: number;
+}
+
+/**
+ * Custom Grid backtest result (extends standard result)
+ */
+export interface CustomGridBacktestResult {
+  configId: string;
+  
+  // Computed price range (from OHLC data)
+  computedUpperPrice: number;  // Max price from data
+  computedLowerPrice: number;  // stopAtPercent of max
+  computedGridCount: number;   // Number of grid levels generated
+  
+  // All trades (completed round trips)
+  trades: GridTrade[];
+  
+  // Statistics
+  stats: GridBacktestStats;
+  
+  // Stop loss stats
+  stopLossTriggered: number;   // Number of stop losses triggered
+  stopLossTotal: number;       // Total loss from stop losses
+  
+  // Timeline data for visualization
+  timeline: GridTimelinePoint[];
+  
+  // Grid levels for visualization
+  gridLevels: GridLevel[];
 }
 
 /**
@@ -66,6 +124,9 @@ export interface GridTrade {
   quantity: number;
   pnlAbsolute?: number;
   pnlPercent?: number;
+  
+  // Stop loss
+  isStopLoss?: boolean;        // Whether this trade was closed by stop loss
   
   status: 'open' | 'closed';
 }

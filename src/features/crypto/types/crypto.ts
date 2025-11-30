@@ -13,6 +13,23 @@ export interface Coin {
   image?: string;
 }
 
+export interface CoinMarketData {
+  id: string;
+  symbol: string;
+  name: string;
+  currentPrice: number;
+  ath: number;              // All-Time High
+  athDate: string;          // Date of ATH
+  atl: number;              // All-Time Low  
+  atlDate: string;          // Date of ATL
+  marketCap: number;
+  totalVolume: number;
+  high24h: number;
+  low24h: number;
+  priceChange24h: number;
+  priceChangePercent24h: number;
+}
+
 export interface PricePoint {
   timestamp: number;
   price: number;

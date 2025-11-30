@@ -8,7 +8,7 @@ import {
   ChartInterval,
   getBinanceSymbol,
 } from '@/features/crypto/config/coingeckoConfig';
-import { Coin, OHLCPoint, PricePoint } from '@/features/crypto/types/crypto';
+import { Coin, CoinMarketData, OHLCPoint, PricePoint } from '@/features/crypto/types/crypto';
 import { 
   getCachedOHLC, 
   saveCachedOHLC, 
@@ -46,6 +46,34 @@ export const fetchCoinList = async (): Promise<Coin[]> => {
     name: coin.name,
     image: coin.image,
   }));
+};
+
+export const fetchCoinMarketData = async (coinId: string): Promise<CoinMarketData> => {
+  const response = await axios.get(`${COINGECKO_CONFIG.baseUrl}/coins/markets`, {
+    params: {
+      ...COINGECKO_CONFIG.getAuthParams(),
+      vs_currency: 'usd',
+      ids: coinId,
+    },
+  });
+
+  const coin = response.data[0];
+  return {
+    id: coin.id,
+    symbol: coin.symbol,
+    name: coin.name,
+    currentPrice: coin.current_price,
+    ath: coin.ath,
+    athDate: coin.ath_date,
+    atl: coin.atl,
+    atlDate: coin.atl_date,
+    marketCap: coin.market_cap,
+    totalVolume: coin.total_volume,
+    high24h: coin.high_24h,
+    low24h: coin.low_24h,
+    priceChange24h: coin.price_change_24h,
+    priceChangePercent24h: coin.price_change_percentage_24h,
+  };
 };
 
 export const fetchPriceHistory = async (

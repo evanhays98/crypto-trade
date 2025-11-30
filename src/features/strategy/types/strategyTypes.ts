@@ -79,6 +79,7 @@ export interface Strategy {
   takeProfitPercent: number | null;          // Optional TP percentage
   stopLossPercent: number | null;            // Optional SL percentage
   trailingStopPercent: number | null;        // Optional trailing stop percentage
+  allowMultipleOpenTrades?: boolean;         // Allow opening new trades even if there are already open trades (default: false)
   enabled: boolean;
 }
 

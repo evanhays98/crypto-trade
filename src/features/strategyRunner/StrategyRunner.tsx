@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/utils/cn';
-import { useOHLCQuery, useCoinListQuery } from '@/features/crypto/hooks/useCryptoQueries';
+import { useOHLCQuery, useCoinListQuery, useCoinMarketDataQuery } from '@/features/crypto/hooks/useCryptoQueries';
 import { useTradingStrategyStore } from '@/features/strategy/store/tradingStrategyStoreHooks';
 import {
   useStrategyRunnerStore,
@@ -25,11 +25,12 @@ import {
 } from '@/features/crypto/services/indicators';
 import { Loader } from '@/shared/components/Loader';
 import { GridStrategyPanel, GridChart } from '@/features/gridStrategy/components';
-import { useGridStrategyStore } from '@/features/gridStrategy/store/gridStrategyStoreHooks';
+import { CustomGridPanel } from '@/features/gridStrategy/components/CustomGridPanel';
+import { useGridStrategyStore, useCustomGridStrategyStore } from '@/features/gridStrategy/store/gridStrategyStoreHooks';
 import { 
   BiPlay, BiStop, BiTrendingUp, BiTrendingDown, BiTime, BiRefresh, BiX, 
   BiBell, BiPlus, BiTrash, BiExpand, BiCollapse, BiCog, BiShow, BiHide,
-  BiZoomIn, BiZoomOut, BiReset, BiGrid
+  BiZoomIn, BiZoomOut, BiReset, BiGrid, BiSlider
 } from 'react-icons/bi';
 
 // ============= Constants =============
@@ -1747,13 +1748,14 @@ const RunnerSignalsList: React.FC<{ runnerId: string }> = ({ runnerId }) => {
 
 // ============= Mode Type =============
 
-type RunnerMode = 'signals' | 'grid';
+type RunnerMode = 'signals' | 'grid' | 'customGrid';
 
 export const StrategyRunner: React.FC = () => {
   const { strategies } = useTradingStrategyStore();
   const store = useStrategyRunnerStore();
   const storeFn = useStrategyRunnerStoreFn();
   const gridStore = useGridStrategyStore();
+  const customGridStore = useCustomGridStrategyStore();
   
   const { runningStrategies, signals, selectedRunnerId } = store;
   
@@ -1767,6 +1769,17 @@ export const StrategyRunner: React.FC = () => {
   // Fetch coin list and OHLC data for grid trading
   const { data: coinList = [] } = useCoinListQuery();
   const { data: gridOhlcData = [] } = useOHLCQuery(gridCoin, gridInterval);
+  
+  // Get coin ID from symbol for CoinGecko API (e.g., BTC -> bitcoin)
+  const gridCoinId = useMemo(() => {
+    const coin = coinList.find(c => c.symbol.toUpperCase() === gridCoin.toUpperCase());
+    return coin?.id ?? null;
+  }, [coinList, gridCoin]);
+  
+  // Fetch market data with ATH for Custom Grid
+  const { data: gridCoinMarketData } = useCoinMarketDataQuery(gridCoinId);
+  
+  const gridCoinAth = gridCoinMarketData?.ath ?? null;
   
   const currentPrice = useMemo(() => {
     if (gridOhlcData.length === 0) return 0;
@@ -1783,6 +1796,17 @@ export const StrategyRunner: React.FC = () => {
     if (!gridStore.activeGridId) return null;
     return gridStore.backtestResults.get(gridStore.activeGridId) ?? null;
   }, [gridStore.activeGridId, gridStore.backtestResults]);
+
+  // Get active custom grid config and backtest result
+  const activeCustomGridConfig = useMemo(() => {
+    if (!customGridStore.activeCustomGridId) return null;
+    return customGridStore.customGridConfigs.find(g => g.id === customGridStore.activeCustomGridId) ?? null;
+  }, [customGridStore.customGridConfigs, customGridStore.activeCustomGridId]);
+
+  const activeCustomGridBacktestResult = useMemo(() => {
+    if (!customGridStore.activeCustomGridId) return null;
+    return customGridStore.customBacktestResults.get(customGridStore.activeCustomGridId) ?? null;
+  }, [customGridStore.activeCustomGridId, customGridStore.customBacktestResults]);
 
   // Request notification permission on mount
   useEffect(() => {
@@ -1848,7 +1872,7 @@ export const StrategyRunner: React.FC = () => {
               )}
             >
               <BiTrendingUp size={16} />
-              Signal Strategies
+              Signals
             </button>
             <button
               onClick={() => setMode('grid')}
@@ -1858,7 +1882,17 @@ export const StrategyRunner: React.FC = () => {
               )}
             >
               <BiGrid size={16} />
-              Grid Trading
+              Grid
+            </button>
+            <button
+              onClick={() => setMode('customGrid')}
+              className={cn(
+                'px-4 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2',
+                mode === 'customGrid' ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white'
+              )}
+            >
+              <BiSlider size={16} />
+              Custom Grid
             </button>
           </div>
         </div>
@@ -1893,7 +1927,7 @@ export const StrategyRunner: React.FC = () => {
               Add Runner
             </button>
           )}
-          {mode === 'grid' && (
+          {(mode === 'grid' || mode === 'customGrid') && (
             <div className="flex items-center gap-2">
               <select
                 value={gridCoin}
@@ -1967,7 +2001,7 @@ export const StrategyRunner: React.FC = () => {
             />
           </div>
         </div>
-      ) : (
+      ) : mode === 'grid' ? (
         // Grid Trading view
         <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
           {/* Grid Strategy Panel */}
@@ -2015,6 +2049,77 @@ export const StrategyRunner: React.FC = () => {
                   <p className="text-sm mt-2 text-white/30">
                     Grid trading captures profit from price oscillations
                   </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Custom Grid Trading view */}
+      {mode === 'customGrid' && (
+        <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
+          {/* Custom Grid Strategy Panel */}
+          <div className="w-[450px] flex-shrink-0 bg-slate-800/50 rounded-xl border border-white/10 p-4 overflow-y-auto">
+            <CustomGridPanel ohlcData={gridOhlcData} athPrice={gridCoinAth} />
+          </div>
+          
+          {/* Custom Grid Chart */}
+          <div className="flex-1 bg-slate-800/50 rounded-xl border border-white/10 p-4 flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-white font-medium">{gridCoin}/USDT Custom Grid Backtest</h3>
+                <p className="text-white/50 text-sm">
+                  {gridOhlcData.length > 0 
+                    ? `${gridOhlcData.length} candles • Current: $${currentPrice.toLocaleString()}`
+                    : 'Loading data...'}
+                  {activeCustomGridBacktestResult && (
+                    <span className="text-green-400 ml-2">
+                      • {activeCustomGridBacktestResult.trades.filter(t => t.status === 'closed').length} trades
+                      • {activeCustomGridBacktestResult.computedGridCount} niveaux
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+            
+            {gridOhlcData.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center">
+                <Loader />
+              </div>
+            ) : activeCustomGridConfig && activeCustomGridBacktestResult ? (
+              <GridChart
+                ohlcData={gridOhlcData}
+                customGridConfig={activeCustomGridConfig}
+                backtestResult={activeCustomGridBacktestResult}
+                className="flex-1"
+              />
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-white/40">
+                <div className="text-center max-w-md">
+                  <BiSlider size={48} className="mx-auto mb-4 opacity-40" />
+                  <h3 className="text-white font-medium text-lg mb-2">Custom Grid Strategy</h3>
+                  <p className="text-sm mb-4">
+                    Crée une stratégie Custom Grid pour voir le graphique avec les trades.
+                  </p>
+                  <div className="grid grid-cols-2 gap-4 text-left bg-slate-700/30 rounded-lg p-4">
+                    <div>
+                      <div className="text-white/50 text-xs">Grid Spacing</div>
+                      <div className="text-white">Écart % entre les lignes</div>
+                    </div>
+                    <div>
+                      <div className="text-white/50 text-xs">Stop At %</div>
+                      <div className="text-white">Limite basse (% du max)</div>
+                    </div>
+                    <div>
+                      <div className="text-white/50 text-xs">Investment</div>
+                      <div className="text-white">Divisé par nombre de niveaux</div>
+                    </div>
+                    <div>
+                      <div className="text-white/50 text-xs">Profit/Trade</div>
+                      <div className="text-white">= Grid Spacing %</div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

@@ -1,13 +1,14 @@
 import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { OHLCPoint } from '@/features/crypto/types/crypto';
-import { GridBacktestResult, GridConfig, GridLevel } from '@/features/gridStrategy/types/gridTypes';
+import { GridBacktestResult, GridConfig, GridLevel, CustomGridBacktestResult, CustomGridConfig } from '@/features/gridStrategy/types/gridTypes';
 import { BiZoomIn, BiZoomOut, BiReset } from 'react-icons/bi';
 
 interface GridChartProps {
   ohlcData: OHLCPoint[];
-  gridConfig: GridConfig;
-  backtestResult: GridBacktestResult;
+  gridConfig?: GridConfig;
+  customGridConfig?: CustomGridConfig;
+  backtestResult: GridBacktestResult | CustomGridBacktestResult;
   className?: string;
 }
 
@@ -15,12 +16,32 @@ const MIN_CANDLE_WIDTH = 2;
 const MAX_CANDLE_WIDTH = 20;
 const DEFAULT_CANDLE_WIDTH = 6;
 
+// Type guard to check if result is CustomGridBacktestResult
+const isCustomGridResult = (result: GridBacktestResult | CustomGridBacktestResult): result is CustomGridBacktestResult => {
+  return 'computedUpperPrice' in result;
+};
+
 export const GridChart: React.FC<GridChartProps> = ({
   ohlcData,
   gridConfig,
+  customGridConfig,
   backtestResult,
   className,
 }) => {
+  // Get upper/lower prices from either grid type
+  const { upperPrice, lowerPrice } = useMemo(() => {
+    if (isCustomGridResult(backtestResult)) {
+      return {
+        upperPrice: backtestResult.computedUpperPrice,
+        lowerPrice: backtestResult.computedLowerPrice,
+      };
+    }
+    return {
+      upperPrice: gridConfig?.upperPrice ?? 0,
+      lowerPrice: gridConfig?.lowerPrice ?? 0,
+    };
+  }, [backtestResult, gridConfig]);
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 400 });
@@ -86,12 +107,24 @@ export const GridChart: React.FC<GridChartProps> = ({
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, width, height);
 
-    // Calculate price range (include grid levels)
+    // Calculate price range - focus on visible candles, only include grid bounds if they're close
     const prices = visibleData.flatMap(d => [d.high, d.low]);
-    const gridPrices = [gridConfig.upperPrice, gridConfig.lowerPrice];
-    const allPrices = [...prices, ...gridPrices];
-    const minPrice = Math.min(...allPrices) * 0.998;
-    const maxPrice = Math.max(...allPrices) * 1.002;
+    const candleMin = Math.min(...prices);
+    const candleMax = Math.max(...prices);
+    const candleRange = candleMax - candleMin;
+    
+    // Only include grid bounds if they're within 50% of the candle range from the candles
+    const includeUpper = upperPrice <= candleMax + candleRange * 0.5;
+    const includeLower = lowerPrice >= candleMin - candleRange * 0.5;
+    
+    const relevantPrices = [
+      ...prices,
+      ...(includeUpper ? [upperPrice] : []),
+      ...(includeLower ? [lowerPrice] : []),
+    ];
+    
+    const minPrice = Math.min(...relevantPrices) * 0.998;
+    const maxPrice = Math.max(...relevantPrices) * 1.002;
     const priceRange = maxPrice - minPrice;
 
     const getX = (index: number) => padding.left + (index / (visibleData.length - 1)) * chartWidth;
@@ -119,7 +152,7 @@ export const GridChart: React.FC<GridChartProps> = ({
     
     // Upper bound
     ctx.strokeStyle = 'rgba(239, 68, 68, 0.6)';
-    const upperY = getY(gridConfig.upperPrice);
+    const upperY = getY(upperPrice);
     ctx.beginPath();
     ctx.moveTo(padding.left, upperY);
     ctx.lineTo(width - padding.right, upperY);
@@ -127,7 +160,7 @@ export const GridChart: React.FC<GridChartProps> = ({
     
     // Lower bound
     ctx.strokeStyle = 'rgba(34, 197, 94, 0.6)';
-    const lowerY = getY(gridConfig.lowerPrice);
+    const lowerY = getY(lowerPrice);
     ctx.beginPath();
     ctx.moveTo(padding.left, lowerY);
     ctx.lineTo(width - padding.right, lowerY);
@@ -292,9 +325,9 @@ export const GridChart: React.FC<GridChartProps> = ({
     // Draw grid bounds labels
     ctx.font = '11px system-ui';
     ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
-    ctx.fillText(`↑ ${formatPrice(gridConfig.upperPrice)}`, width - padding.right + 5, upperY - 5);
+    ctx.fillText(`↑ ${formatPrice(upperPrice)}`, width - padding.right + 5, upperY - 5);
     ctx.fillStyle = 'rgba(34, 197, 94, 0.8)';
-    ctx.fillText(`↓ ${formatPrice(gridConfig.lowerPrice)}`, width - padding.right + 5, lowerY + 15);
+    ctx.fillText(`↓ ${formatPrice(lowerPrice)}`, width - padding.right + 5, lowerY + 15);
 
     // Draw time axis
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
@@ -313,7 +346,7 @@ export const GridChart: React.FC<GridChartProps> = ({
       ctx.fillText(label, x, height - 10);
     }
 
-  }, [dimensions, visibleData, gridConfig, backtestResult, candleWidth, visibleStartIndex]);
+  }, [dimensions, visibleData, upperPrice, lowerPrice, backtestResult, candleWidth, visibleStartIndex]);
 
   // Mouse handlers for panning
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
