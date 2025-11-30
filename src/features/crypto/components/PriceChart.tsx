@@ -7,7 +7,7 @@ import { useTradingStrategyStore, useTradingStrategyStoreFn } from '@/features/s
 import { OHLCPoint, BinanceInterval } from '@/features/crypto/types/crypto';
 import { BINANCE_INTERVAL_CONFIG } from '@/features/crypto/config/coingeckoConfig';
 import { calculateIndicator, IndicatorResult, INDICATOR_DEFAULTS } from '@/features/crypto/services/indicators';
-import { TradeSignal } from '@/features/strategy/types/strategyTypes';
+import { Trade, TradeSignal } from '@/features/strategy/types/strategyTypes';
 import { IndicatorSelector } from './IndicatorSelector';
 import { Loader } from '@/shared/components/Loader';
 import { BiHistory, BiZoomIn, BiZoomOut, BiReset } from 'react-icons/bi';
@@ -66,6 +66,7 @@ const drawCandlestickChart = (
   crosshair: { x: number; y: number } | null,
   indicatorResults: IndicatorResult[],
   tradeSignals: TradeSignal[],
+  trades: Trade[],
 ) => {
   // Check if we have non-overlay indicators (RSI, MACD)
   const overlayIndicators = indicatorResults.filter((r) => r.isOverlay && r.config.visible);
@@ -254,61 +255,133 @@ const drawCandlestickChart = (
     ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
   });
 
-  // Draw trade signals (buy/sell markers)
-  const visibleSignals = tradeSignals.filter(
-    (signal) => signal.index >= visibleStartIndex && signal.index <= visibleEndIndex
-  );
-  
-  visibleSignals.forEach((signal) => {
-    const x = getX(signal.index);
-    const y = getY(signal.price);
-    const isEntry = signal.type.startsWith('entry');
-    const isLong = signal.type.includes('long');
-    
-    ctx.save();
-    
-    // Draw triangle marker
-    const size = Math.max(8, candleWidth * 0.8);
-    ctx.beginPath();
-    
-    if (isEntry) {
-      // Entry: triangle pointing up for long, down for short
-      if (isLong) {
-        // Green triangle pointing up below the candle
-        ctx.moveTo(x, y + size + 5);
-        ctx.lineTo(x - size / 2, y + size * 2 + 5);
-        ctx.lineTo(x + size / 2, y + size * 2 + 5);
-        ctx.fillStyle = '#22c55e';
-      } else {
-        // Red triangle pointing down above the candle
-        ctx.moveTo(x, y - size - 5);
-        ctx.lineTo(x - size / 2, y - size * 2 - 5);
-        ctx.lineTo(x + size / 2, y - size * 2 - 5);
-        ctx.fillStyle = '#ef4444';
+  // Draw trades (entry/exit markers with connecting lines and PnL) - same design as Strategy Runner
+  if (trades && trades.length > 0) {
+    trades.forEach((trade) => {
+      // Draw entry marker
+      if (trade.entryIndex >= visibleStartIndex && trade.entryIndex <= visibleEndIndex) {
+        const entryX = getX(trade.entryIndex);
+        const entryY = getY(trade.entryPrice);
+        const isLong = trade.direction === 'long';
+        
+        // Entry triangle with white outline for visibility
+        // Use cyan for BUY (long), orange for SELL (short) - contrasts with green/red candles
+        const entryColor = isLong ? '#00d4ff' : '#ff9500';
+        
+        // Draw white outline first (larger triangle)
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        if (isLong) {
+          ctx.moveTo(entryX, entryY + 6);
+          ctx.lineTo(entryX - 8, entryY + 18);
+          ctx.lineTo(entryX + 8, entryY + 18);
+        } else {
+          ctx.moveTo(entryX, entryY - 6);
+          ctx.lineTo(entryX - 8, entryY - 18);
+          ctx.lineTo(entryX + 8, entryY - 18);
+        }
+        ctx.closePath();
+        ctx.fill();
+        
+        // Draw colored triangle on top
+        ctx.fillStyle = entryColor;
+        ctx.beginPath();
+        if (isLong) {
+          ctx.moveTo(entryX, entryY + 8);
+          ctx.lineTo(entryX - 6, entryY + 16);
+          ctx.lineTo(entryX + 6, entryY + 16);
+        } else {
+          ctx.moveTo(entryX, entryY - 8);
+          ctx.lineTo(entryX - 6, entryY - 16);
+          ctx.lineTo(entryX + 6, entryY - 16);
+        }
+        ctx.closePath();
+        ctx.fill();
+        
+        // Entry label with background for visibility
+        const labelY = isLong ? entryY + 28 : entryY - 22;
+        const labelText = isLong ? 'BUY' : 'SELL';
+        ctx.font = 'bold 9px system-ui';
+        const textWidth = ctx.measureText(labelText).width;
+        
+        // Background pill
+        ctx.fillStyle = entryColor;
+        ctx.beginPath();
+        ctx.roundRect(entryX - textWidth / 2 - 4, labelY - 8, textWidth + 8, 12, 3);
+        ctx.fill();
+        
+        // Text
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'center';
+        ctx.fillText(labelText, entryX, labelY);
       }
-    } else {
-      // Exit: square/circle marker
-      if (isLong) {
-        // Exit long: red marker above candle
-        ctx.arc(x, y - size - 5, size / 2, 0, Math.PI * 2);
-        ctx.fillStyle = '#ef4444';
-      } else {
-        // Exit short: green marker below candle
-        ctx.arc(x, y + size + 5, size / 2, 0, Math.PI * 2);
-        ctx.fillStyle = '#22c55e';
+      
+      // Draw exit marker
+      if (trade.exitIndex !== undefined && trade.exitPrice !== undefined && 
+          trade.exitIndex >= visibleStartIndex && trade.exitIndex <= visibleEndIndex) {
+        const exitX = getX(trade.exitIndex);
+        const exitY = getY(trade.exitPrice);
+        const isProfitable = (trade.pnlPercent ?? 0) >= 0;
+        
+        // Use contrasting colors: cyan for profit, magenta for loss
+        const exitColor = isProfitable ? '#00d4ff' : '#ff6b9d';
+        
+        // White outline circle
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(exitX, exitY, 7, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Exit circle
+        ctx.fillStyle = exitColor;
+        ctx.beginPath();
+        ctx.arc(exitX, exitY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Exit cross inside
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(exitX - 3, exitY - 3);
+        ctx.lineTo(exitX + 3, exitY + 3);
+        ctx.moveTo(exitX + 3, exitY - 3);
+        ctx.lineTo(exitX - 3, exitY + 3);
+        ctx.stroke();
+        
+        // Draw line connecting entry to exit (dotted)
+        if (trade.entryIndex >= visibleStartIndex && trade.entryIndex <= visibleEndIndex) {
+          const lineEntryX = getX(trade.entryIndex);
+          const lineEntryY = getY(trade.entryPrice);
+          ctx.strokeStyle = isProfitable ? 'rgba(0, 212, 255, 0.6)' : 'rgba(255, 107, 157, 0.6)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 2]);
+          ctx.beginPath();
+          ctx.moveTo(lineEntryX, lineEntryY);
+          ctx.lineTo(exitX, exitY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        
+        // PnL label with background
+        if (trade.pnlPercent !== undefined) {
+          const pnlText = `${isProfitable ? '+' : ''}${trade.pnlPercent.toFixed(1)}%`;
+          ctx.font = 'bold 9px system-ui';
+          const pnlWidth = ctx.measureText(pnlText).width;
+          
+          // Background pill
+          ctx.fillStyle = exitColor;
+          ctx.beginPath();
+          ctx.roundRect(exitX - pnlWidth / 2 - 4, exitY - 22, pnlWidth + 8, 12, 3);
+          ctx.fill();
+          
+          // Text
+          ctx.fillStyle = '#000000';
+          ctx.textAlign = 'center';
+          ctx.fillText(pnlText, exitX, exitY - 14);
+        }
       }
-    }
-    
-    ctx.closePath();
-    ctx.fill();
-    
-    // Add border for visibility
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    
-    ctx.restore();
-  });
+    });
+  }
 
   // Draw time labels
   ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
@@ -664,6 +737,19 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     return allSignals.sort((a, b) => a.timestamp - b.timestamp);
   }, [strategies, backtestResults]);
 
+  // Collect all trades from enabled strategies for chart display
+  const trades = useMemo(() => {
+    const allTrades: Trade[] = [];
+    strategies.forEach((strategy) => {
+      if (!strategy.enabled) return;
+      const result = backtestResults.get(strategy.id);
+      if (result) {
+        allTrades.push(...result.trades);
+      }
+    });
+    return allTrades.sort((a, b) => a.entryTimestamp - b.entryTimestamp);
+  }, [strategies, backtestResults]);
+
   // Initialize view to show latest candles when data changes
   useEffect(() => {
     if (ohlcData.length > 0) {
@@ -972,8 +1058,8 @@ export const PriceChart: React.FC<Props> = ({ className }) => {
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
 
-    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair, indicatorResults, tradeSignals);
-  }, [ohlcData, candleInterval, hasData, viewState, crosshair, indicatorResults, tradeSignals]);
+    drawCandlestickChart(ctx, ohlcData, rect.width, rect.height, candleInterval, viewState, crosshair, indicatorResults, tradeSignals, trades);
+  }, [ohlcData, candleInterval, hasData, viewState, crosshair, indicatorResults, tradeSignals, trades]);
 
   if (!selectedCoin) {
     return (
