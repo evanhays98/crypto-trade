@@ -7,4 +7,5 @@ export const storesName = {
   IndicatorStore: 'IndicatorStore',
   TradingStrategy: 'TradingStrategy',
   StrategyRunner: 'StrategyRunner',
+  GridStrategy: 'GridStrategy',
 };

@@ -24,13 +24,16 @@ import {
   getNextColor,
 } from '@/features/crypto/services/indicators';
 import { Loader } from '@/shared/components/Loader';
+import { GridStrategyPanel, GridChart } from '@/features/gridStrategy/components';
+import { useGridStrategyStore } from '@/features/gridStrategy/store/gridStrategyStoreHooks';
 import { 
   BiPlay, BiStop, BiTrendingUp, BiTrendingDown, BiTime, BiRefresh, BiX, 
   BiBell, BiPlus, BiTrash, BiExpand, BiCollapse, BiCog, BiShow, BiHide,
-  BiZoomIn, BiZoomOut, BiReset
+  BiZoomIn, BiZoomOut, BiReset, BiGrid
 } from 'react-icons/bi';
 
 // ============= Constants =============
+
 
 const INTERVALS: { label: string; value: BinanceInterval }[] = Object.entries(BINANCE_INTERVAL_CONFIG).map(
   ([value, config]) => ({ label: config.label, value: value as BinanceInterval })
@@ -1742,14 +1745,44 @@ const RunnerSignalsList: React.FC<{ runnerId: string }> = ({ runnerId }) => {
 
 // ============= Main Component =============
 
+// ============= Mode Type =============
+
+type RunnerMode = 'signals' | 'grid';
+
 export const StrategyRunner: React.FC = () => {
   const { strategies } = useTradingStrategyStore();
   const store = useStrategyRunnerStore();
   const storeFn = useStrategyRunnerStoreFn();
+  const gridStore = useGridStrategyStore();
   
   const { runningStrategies, signals, selectedRunnerId } = store;
   
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [mode, setMode] = useState<RunnerMode>('signals');
+  
+  // Grid trading state
+  const [gridCoin, setGridCoin] = useState('BTC');
+  const [gridInterval, setGridInterval] = useState<BinanceInterval>('1h');
+  
+  // Fetch coin list and OHLC data for grid trading
+  const { data: coinList = [] } = useCoinListQuery();
+  const { data: gridOhlcData = [] } = useOHLCQuery(gridCoin, gridInterval);
+  
+  const currentPrice = useMemo(() => {
+    if (gridOhlcData.length === 0) return 0;
+    return gridOhlcData[gridOhlcData.length - 1].close;
+  }, [gridOhlcData]);
+
+  // Get active grid config and backtest result
+  const activeGridConfig = useMemo(() => {
+    if (!gridStore.activeGridId) return null;
+    return gridStore.gridConfigs.find(g => g.id === gridStore.activeGridId) ?? null;
+  }, [gridStore.gridConfigs, gridStore.activeGridId]);
+
+  const activeGridBacktestResult = useMemo(() => {
+    if (!gridStore.activeGridId) return null;
+    return gridStore.backtestResults.get(gridStore.activeGridId) ?? null;
+  }, [gridStore.activeGridId, gridStore.backtestResults]);
 
   // Request notification permission on mount
   useEffect(() => {
@@ -1794,16 +1827,44 @@ export const StrategyRunner: React.FC = () => {
     <div className="h-full flex flex-col p-4 gap-4 overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between flex-shrink-0">
-        <div>
-          <h1 className="text-xl font-bold text-white">Strategy Runner</h1>
-          <p className="text-sm text-white/50">
-            {runningStrategies.length} runner{runningStrategies.length !== 1 ? 's' : ''} 
-            {runningCount > 0 && <span className="text-green-400"> • {runningCount} active</span>}
-          </p>
+        <div className="flex items-center gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-white">Strategy Runner</h1>
+            <p className="text-sm text-white/50">
+              {mode === 'signals' 
+                ? `${runningStrategies.length} runner${runningStrategies.length !== 1 ? 's' : ''} ${runningCount > 0 ? `• ${runningCount} active` : ''}`
+                : 'Grid Trading - Profit from volatility'
+              }
+            </p>
+          </div>
+          
+          {/* Mode Tabs */}
+          <div className="flex bg-slate-700/50 rounded-lg p-1">
+            <button
+              onClick={() => setMode('signals')}
+              className={cn(
+                'px-4 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2',
+                mode === 'signals' ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white'
+              )}
+            >
+              <BiTrendingUp size={16} />
+              Signal Strategies
+            </button>
+            <button
+              onClick={() => setMode('grid')}
+              className={cn(
+                'px-4 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2',
+                mode === 'grid' ? 'bg-blue-500 text-white' : 'text-white/60 hover:text-white'
+              )}
+            >
+              <BiGrid size={16} />
+              Grid Trading
+            </button>
+          </div>
         </div>
         
         <div className="flex items-center gap-2">
-          {runningStrategies.length > 0 && (
+          {mode === 'signals' && runningStrategies.length > 0 && (
             <>
               <button
                 onClick={handleStartAll}
@@ -1823,59 +1884,143 @@ export const StrategyRunner: React.FC = () => {
               </button>
             </>
           )}
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600 transition-colors"
-          >
-            <BiPlus className="w-4 h-4" />
-            Add Runner
-          </button>
+          {mode === 'signals' && (
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600 transition-colors"
+            >
+              <BiPlus className="w-4 h-4" />
+              Add Runner
+            </button>
+          )}
+          {mode === 'grid' && (
+            <div className="flex items-center gap-2">
+              <select
+                value={gridCoin}
+                onChange={(e) => setGridCoin(e.target.value)}
+                className="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-sm border border-white/10 outline-none"
+              >
+                {coinList.slice(0, 50).map((coin) => (
+                  <option key={coin.id} value={coin.symbol.toUpperCase()}>
+                    {coin.symbol.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={gridInterval}
+                onChange={(e) => setGridInterval(e.target.value as BinanceInterval)}
+                className="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-sm border border-white/10 outline-none"
+              >
+                {INTERVALS.map((int) => (
+                  <option key={int.value} value={int.value}>
+                    {int.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
-        {/* Runners Grid */}
-        <div className="flex-1 overflow-y-auto">
-          {runningStrategies.length === 0 ? (
-            <div className="h-full flex items-center justify-center">
-              <div className="text-center">
-                <div className="text-white/40 text-lg mb-2">No runners configured</div>
-                <p className="text-white/30 text-sm mb-4">Add a strategy runner to start monitoring</p>
-                <button
-                  onClick={() => setIsAddModalOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors mx-auto"
-                >
-                  <BiPlus className="w-4 h-4" />
-                  Add Your First Runner
-                </button>
+      {mode === 'signals' ? (
+        // Signal-based strategies view
+        <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
+          {/* Runners Grid */}
+          <div className="flex-1 overflow-y-auto">
+            {runningStrategies.length === 0 ? (
+              <div className="h-full flex items-center justify-center">
+                <div className="text-center">
+                  <div className="text-white/40 text-lg mb-2">No runners configured</div>
+                  <p className="text-white/30 text-sm mb-4">Add a strategy runner to start monitoring</p>
+                  <button
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors mx-auto"
+                  >
+                    <BiPlus className="w-4 h-4" />
+                    Add Your First Runner
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {runningStrategies.map(runner => (
+                  <RunnerCard
+                    key={runner.id}
+                    runner={runner}
+                    strategy={strategies.find(s => s.id === runner.strategyId)}
+                    onRemove={() => handleRemoveRunner(runner.id)}
+                    onToggle={() => handleToggleRunner(runner.id)}
+                    onExpand={() => storeFn.setSelectedRunner(runner.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Signals Panel */}
+          <div className="w-80 flex-shrink-0">
+            <SignalsPanel
+              signals={signals}
+              onDismiss={storeFn.dismissSignal}
+              onClear={storeFn.clearSignals}
+            />
+          </div>
+        </div>
+      ) : (
+        // Grid Trading view
+        <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
+          {/* Grid Strategy Panel */}
+          <div className="w-96 flex-shrink-0 bg-slate-800/50 rounded-xl border border-white/10 overflow-hidden">
+            <GridStrategyPanel 
+              ohlcData={gridOhlcData}
+              currentPrice={currentPrice}
+            />
+          </div>
+          
+          {/* Grid Chart Visualization */}
+          <div className="flex-1 bg-slate-800/50 rounded-xl border border-white/10 p-4 flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-white font-medium">{gridCoin}/USDT Grid Backtest</h3>
+                <p className="text-white/50 text-sm">
+                  {gridOhlcData.length > 0 
+                    ? `${gridOhlcData.length} candles • Current: $${currentPrice.toLocaleString()}`
+                    : 'Loading data...'}
+                  {activeGridBacktestResult && (
+                    <span className="text-green-400 ml-2">
+                      • {activeGridBacktestResult.trades.filter(t => t.status === 'closed').length} trades
+                    </span>
+                  )}
+                </p>
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {runningStrategies.map(runner => (
-                <RunnerCard
-                  key={runner.id}
-                  runner={runner}
-                  strategy={strategies.find(s => s.id === runner.strategyId)}
-                  onRemove={() => handleRemoveRunner(runner.id)}
-                  onToggle={() => handleToggleRunner(runner.id)}
-                  onExpand={() => storeFn.setSelectedRunner(runner.id)}
-                />
-              ))}
-            </div>
-          )}
+            
+            {gridOhlcData.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center">
+                <Loader />
+              </div>
+            ) : activeGridConfig && activeGridBacktestResult ? (
+              <GridChart
+                ohlcData={gridOhlcData}
+                gridConfig={activeGridConfig}
+                backtestResult={activeGridBacktestResult}
+                className="flex-1"
+              />
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-white/40">
+                <div className="text-center">
+                  <BiGrid size={48} className="mx-auto mb-4 opacity-40" />
+                  <p>Create a grid strategy to see the chart</p>
+                  <p className="text-sm mt-2 text-white/30">
+                    Grid trading captures profit from price oscillations
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-
-        {/* Signals Panel */}
-        <div className="w-80 flex-shrink-0">
-          <SignalsPanel
-            signals={signals}
-            onDismiss={storeFn.dismissSignal}
-            onClear={storeFn.clearSignals}
-          />
-        </div>
-      </div>
+      )}
 
       {/* Add Runner Modal */}
       <AddRunnerModal
